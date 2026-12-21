@@ -50,6 +50,12 @@ Network Network::load(const std::string& nodesCsvPath, const std::string& edgesC
             if (station.pricePerUnit < 0.0) {
                 throw std::runtime_error("network: negative price at '" + node.name + "'");
             }
+            if (station.servers < 0) {
+                throw std::runtime_error("network: negative charger count at '" + node.name + "'");
+            }
+            if (station.ratePerHour < 0.0) {
+                throw std::runtime_error("network: negative power at '" + node.name + "'");
+            }
             node.station = station;
         }
         // Coordinates are optional so that networks built in code, and the schema as
@@ -153,6 +159,12 @@ std::vector<NodeId> Network::stationNodes() const {
         if (node.hasStation()) out.push_back(node.id);
     }
     return out;
+}
+
+bool Network::canServe(NodeId id) const {
+    const Node& n = node(id);
+    return n.hasStation() && n.station->servers > 0 &&
+           domain_->serviceDuration(1.0, n.station->ratePerHour) > 0.0;
 }
 
 std::vector<NodeId> Network::candidateSites() const {

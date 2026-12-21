@@ -6,6 +6,7 @@
 #include "evnet/policy.hpp"
 #include "evnet/router.hpp"
 #include "evnet/quantities.hpp"
+#include "evnet/validate.hpp"
 #include "evnet/wait_oracle.hpp"
 
 namespace evnet {
@@ -29,6 +30,15 @@ struct FeasibilityConfig {
     /// overhead per session is both physically real and enough to make fewer,
     /// larger stops genuinely preferable.
     Hours stopOverheadHours{0.1};
+
+    /// Throws std::invalid_argument on a value no run could mean.
+    void validate() const {
+        require(nonNegative(travelCostPerKm), "travel cost must be zero or more");
+        require(nonNegative(reserveFraction) && reserveFraction < 1.0,
+                "reserve must be a fraction from 0 up to, but not including, 1");
+        require(positive(speedKmh), "speed must be above zero");
+        require(nonNegative(stopOverheadHours), "stop overhead must be zero or more");
+    }
 };
 
 /// An agent's situation at the moment a charging decision is needed.
@@ -68,13 +78,22 @@ std::vector<Candidate> buildCandidates(const Network& network,
                                        const AgentState& agent,
                                        const FeasibilityConfig& config);
 
-/// Candidates for a round-trip top-up mission: drive out to a station, take on
-/// `requiredAmount`, drive home. The Sydney metro project's question.
+/// Candidates for a top-up mission: drive out to a station, take on
+/// `requiredAmount`, drive home to `agent.destination`. The Sydney metro
+/// project's question. Home is usually where the agent is, but not once a full
+/// station has turned it away and it is choosing again from there.
 std::vector<Candidate> buildTopUpCandidates(const Network& network,
                                             const Router& router,
                                             const WaitOracle& oracle,
                                             const AgentState& agent,
                                             Resource requiredAmount,
                                             const FeasibilityConfig& config);
+
+/// What a top-up asked for and did not get, because the battery had no room. Zero
+/// for a difference that is only rounding.
+inline Resource topUpShortfall(Resource requested, Resource delivered) {
+    const Resource missing = requested - delivered;
+    return missing > 1e-6 ? missing : 0.0;
+}
 
 }  // namespace evnet

@@ -33,6 +33,8 @@ struct TimedTrip {
     /// because it was full. Always zero where stations queue; for truck parking it
     /// is the statistic the shortage is measured in.
     int turnedAway{0};
+    /// How much of a top-up's requested amount the battery had no room for.
+    Resource shortfall{0.0};
 
     Dollars moneyCost() const { return travelCost + energyCost; }
     /// Time spent at stations.
@@ -69,6 +71,7 @@ struct TimedSummary {
     /// Refusals at full stations, summed over every trip -- completed or not,
     /// since being turned away is often WHY a trip did not complete.
     int turnedAway{0};
+    int underfilled{0};         ///< completed top-ups that took less than they asked for
     std::string peakStation;
     Hours makespan{0.0};        ///< last finish across the fleet
     double peakUtilisation{0.0};///< busiest station's charger utilisation
@@ -84,7 +87,18 @@ struct SimulatorConfig {
     /// nothing ever spread across a day.
     double speedKmh{80.0};
     Hours stopOverheadHours{0.1};
-    int maxStepsPerVehicle{40};
+    /// Arrivals and services one agent may take before it is given up on. A guard
+    /// against a planner that never finishes, NOT a model of anything -- so it must
+    /// sit well above any real journey. At 40 it was reporting vehicles that stop
+    /// often as vehicles that were stranded.
+    int maxStepsPerVehicle{400};
+
+    /// Throws std::invalid_argument on a value no run could mean.
+    void validate() const {
+        feasibility().validate();
+        require(nonNegative(valueOfTimePerHour), "value of time must be zero or more");
+        require(maxStepsPerVehicle > 0, "the step limit must be above zero");
+    }
 
     FeasibilityConfig feasibility() const {
         FeasibilityConfig out;

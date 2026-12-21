@@ -38,6 +38,12 @@ struct Demand {
 
     bool isTopUp() const { return requiredAmount > 0.0; }
 
+    /// Throws std::invalid_argument, naming the demand, if no agent could start
+    /// this way: more or less charge than the battery can hold, a departure that
+    /// is not a time, or a top-up that does not come home. Node ids are checked by
+    /// the engines, which know the network, and reported per trip.
+    void validate() const;
+
     static std::vector<Demand> load(const std::string& csvPath);
 };
 
@@ -62,6 +68,8 @@ struct TripResult {
     Dollars energyCost{0.0};
     Hours waitHours{0.0};
     Hours serviceHours{0.0};
+    /// How much of a top-up's requested amount the battery had no room for.
+    Resource shortfall{0.0};
 
     Dollars moneyCost() const { return travelCost + energyCost; }
     Hours timeHours() const { return waitHours + serviceHours; }
@@ -83,6 +91,7 @@ struct Summary {
     Dollars meanGeneralisedCost{0.0};
     double meanStops{0.0};
     int peakQueue{0};
+    int underfilled{0};  ///< completed top-ups that took less than they asked for
     std::string peakStation;
 };
 
@@ -97,6 +106,9 @@ struct SimulationConfig {
     Dollars valueOfTimePerHour{20.00};  ///< the knob that trades money against time
     double reserveFraction{0.10};       ///< arrive with 10% in hand, not on empty
     int maxStopsPerTrip{12};            ///< guards against pathological cycling
+
+    /// Throws std::invalid_argument on a value no run could mean.
+    void validate() const;
 };
 
 /// Runs a fleet through the network under a given policy.

@@ -75,6 +75,11 @@ public:
     NodeId resolve(const std::string& nameOrId) const;
 
     std::vector<NodeId> stationNodes() const;
+    /// Whether `id` has a station that could actually serve somebody: at least one
+    /// server, and service that takes time. A station with no chargers has nothing
+    /// to admit to, and one with no power would otherwise charge instantly.
+    /// `validate` warns about both; the engine passes them by.
+    bool canServe(NodeId id) const;
     /// Nodes without a station -- the candidate set for siting.
     std::vector<NodeId> candidateSites() const;
 

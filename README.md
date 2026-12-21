@@ -20,7 +20,7 @@ farthest             199         0     $174.73       0.79h      3.46h      3.88h
 cheapest             199         0     $172.89       0.02h      0.12h      0.26h      $319.77    3.63      7.34h       3     21%  Yass
 min-wait             199         0     $172.85       0.00h      0.00h      0.48h      $317.75    2.76      7.24h       2     19%  Yass
 generalised          199         0     $172.89       0.02h      0.12h      0.26h      $319.77    3.63      7.34h       3     21%  Yass
-optimal              199         0     $173.56       0.02h      0.16h      0.43h      $316.26    1.28      7.14h       3     34%  Albury
+optimal              199         0     $173.41       0.02h      0.17h      0.43h      $316.11    1.29      7.14h       3     34%  Albury
 ```
 
 That table is the point of the project. Five strategies, one feasibility model, and
@@ -117,10 +117,12 @@ analysis in `tools/` drives the engine.
 | `cheapest` | travel + energy cost | the Sydney metro algorithm |
 | `min-wait` | expected queue time | the Hume corridor algorithm |
 | `generalised` | money + time × value-of-time | the merged objective |
-| `optimal` | least generalised cost over the whole journey | stage 2; Dijkstra over `(node, charge)` state |
+| `optimal` | generalised cost over the whole journey, on a charge grid | stage 2; Dijkstra over `(node, charge)` state |
 
 The first four are greedy: they score only the next stop. `optimal` searches the
-joint routing-and-charging problem, which is what Finding 3 is about.
+joint routing-and-charging problem, which is what Finding 3 is about. The name is the
+method's, not a guarantee: it is optimal on a rounded charge grid, and
+[a greedy planner often beats it](#how-optimal-is-optimal).
 
 ## Findings
 
@@ -169,11 +171,11 @@ and worst planner:
 | fleet | spread in generalised cost | spread in mean wait | worst planner's utilisation |
 |---|---|---|---|
 | 200 | $19.56 | 1.06h | 52% |
-| 400 | $70.44 | 3.58h | 72% |
+| 400 | $70.44 | 3.57h | 72% |
 | 800 | $180.86 | 9.06h | 87% |
 | 1,600 | $393.61 | 19.69h | 93% |
 | 3,200 | $841.13 | 42.12h | 98% |
-| 6,400 | **$1,668.53** | **83.46h** | 99% |
+| 6,400 | **$1,668.54** | **83.46h** | 99% |
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/saturation-dark.svg">
@@ -189,23 +191,23 @@ corridor as inherited was nowhere near that regime.
 ### 3. Lookahead helps when the network is calm and hurts when it is busy
 
 The `optimal` planner solves for least generalised cost over the whole remaining
-journey. On the shipped fleet it comes first — $316.26 against the best greedy
-$317.75 — but that margin is $1.49, which Finding 2 says to read as a tie. Its
-unambiguous win there is on stops: **1.28 where `cheapest` takes 3.63**.
+journey. On the shipped fleet it comes first — $316.11 against the best greedy
+$317.75 — but that margin is $1.64, which Finding 2 says to read as a tie. Its
+unambiguous win there is on stops: **1.29 where `cheapest` takes 3.63**.
 
 Under load it loses, and not narrowly:
 
 | fleet | `optimal` mean wait | `min-wait` mean wait | `optimal` gen $ | `min-wait` gen $ |
 |---|---|---|---|---|
-| 199 (shipped demands) | 0.02h | 0.00h | **$316.26** | $317.75 |
-| 200 (resampled) | 0.10h | 0.00h | $318.52 | **$318.02** |
-| 1,600 | 6.20h | 4.54h | $447.44 | **$406.93** |
-| 6,400 | 38.05h | 31.81h | $1,083.84 | **$952.35** |
+| 199 (shipped demands) | 0.02h | 0.00h | **$316.11** | $317.75 |
+| 200 (resampled) | 0.10h | 0.00h | $318.30 | **$318.02** |
+| 1,600 | 6.15h | 4.54h | $446.70 | **$406.93** |
+| 6,400 | 38.01h | 31.81h | $1,084.32 | **$952.35** |
 
 The first two rows are the same fleet size drawn two ways — the shipped demand file
-and one the sweep resampled — and they disagree about the winner by under a dollar in
-either direction. That is the honest reading of "optimal wins when calm": at that size
-nothing wins. By 6,400 the gap is $131 and the sign never flips again.
+and one the sweep resampled — and they disagree about the winner, by under two dollars
+either way. That is the honest reading of "optimal wins when calm": at that size
+nothing wins. By 6,400 the gap is $132 and the sign never flips again.
 
 The cause is the documented limit on `OptimalPlanner`: it treats each station's wait
 as fixed for the duration of its plan. When congestion is building, that forecast is
@@ -214,6 +216,23 @@ of it adapts better. **A plan is only as good as its model of the future**, whic
 a more interesting result than "lookahead wins" would have been, and it is what
 motivates congestion forecasting rather than more search.
 
+#### How optimal is `optimal`?
+
+Less than its name. Run every vehicle alone, so there is no queue to forecast wrongly,
+and compare it with whichever greedy planner did best for that vehicle:
+
+| network | a greedy planner is cheaper | `optimal` is cheaper | same |
+|---|---|---|---|
+| Hume | **80** of 199, by $2.17 on average | 64, by $3.17 | 55 |
+| `sydney-real` | **161** of 400, by $1.58 on average | 85, by $2.31 | 154 |
+
+It searches 41 charge levels and rounds each edge's consumption *up* to a whole one, so
+a route of many short edges looks dearer than it is. A finer grid narrows the gap but
+does not close it, so rounding is not the only cause; the rest is not yet explained.
+It is one planner set against the best of four chosen with hindsight, so the fleet
+averages above still stand — but read `optimal` as "looks ahead", not as a bound that
+nothing can beat. Reproduce with `python3 tools/optimality_gap.py`.
+
 ### 4. Without a per-stop cost, the model cannot prefer fewer stops
 
 Total energy is fixed by the distance, so splitting one charging session into six
@@ -221,7 +240,7 @@ costs exactly the same in energy and transfer time. The optimal planner found th
 degeneracy immediately and fragmented its plans, at one point taking 6.76 stops per
 trip. Charging sessions have real fixed overhead -- leaving the road, parking,
 plugging in, paying -- and six minutes of it per session (`--stop-overhead`) is
-enough to make fewer, larger stops genuinely preferable. Stop count fell to 1.28.
+enough to make fewer, larger stops genuinely preferable. Stop count fell to 1.29.
 
 Related, from stage 1 and still true: greedy price minimisation is expensively
 myopic. A 67 kWh vehicle running `cheapest` takes eight short hops to save $2.32 of
@@ -234,8 +253,8 @@ the endpoints idle:
 
 | town | chargers | peak load | mean load |
 |---|---|---|---|
-| Goulburn | 4 | **100%** | 31% |
-| Yass | 2 | **100%** | 12% |
+| Goulburn | 4 | **100%** | 32% |
+| Yass | 2 | **100%** | 11% |
 | Albury | 4 | **100%** | 33% |
 | … | | | |
 | Melbourne | 8 | 25% | 2% |
@@ -279,14 +298,19 @@ costs when it reaches a decision.
 `site` was the last command still answering from the static tally. It accepted
 `--engine`, `--speed` and `--stop-overhead` and silently ignored all three, so the one
 question the toolkit exists to answer was the one still being decided by the model
-stage 2 replaced. On a 62-station metro network with 400 vehicles:
+stage 2 replaced. (It went on ignoring `--stop-overhead` for a while after that sentence
+was first written; it no longer does, and a test now says so.)
+
+The two tables below come from a 62-station metro network that was never committed, so
+**they cannot be reproduced from this repository** and are kept only as a record. The
+chart after them, on `data/sydney-real`, can be.
 
 | engine | completed | mean wait | peak queue | mean gen $ | mean stops |
 |---|---|---|---|---|---|
 | `static` | 390/400 | 1.42h | 28 | $44.88 | 1.87 |
 | `events` | **400/400** | **0.00h** | **2** | **$32.86** | 2.40 |
 
-The static engine strands ten vehicles that in fact arrive, and reports a peak queue
+The static engine gives up on ten vehicles that in fact arrive (it allows 12 stops), and reports a peak queue
 fourteen times the measured one. It also produces plans no driver would recognise —
 thirteen stops taking 0.07 to 0.8 kWh each — because with no clock there is nothing to
 lose by stopping again.
@@ -313,6 +337,10 @@ Only three of eleven sites hold their rank. A government acting on the static mo
 would build at Site 2-1; on the clock, the site worth building is one the static model
 ranks seventh.
 
+Read that as a disagreement between models, not as advice on where to build. On the
+clock the best site saves five cents a trip and serves 2% of vehicles, and most of the
+eleven are not used at all.
+
 A useful sanity check on any siting result, and one this repo asserts as a test: price
 the hypothetical station beyond use and every candidate must score *exactly* the
 baseline. If it does not, the mere existence of a station is moving the model and the
@@ -323,33 +351,36 @@ ranking is part artefact. It holds under both engines.
     --demands data/sydney-real/demands.csv --site-price 999   # every Δ must be 0.00
 ```
 
-### 8. On real data, the greedy planners strand vehicles the optimal planner rescues
+### 8. Chasing the cheapest next stop means stopping up to 39 times
 
-The shipped datasets never showed this, because on them every planner completes every
-trip and the argument is only about cost. Run the same five planners over the 227-station
-OpenStreetMap network:
+The shipped datasets never showed this, because their networks offer few places to stop.
+Run the same five planners over the 227-station OpenStreetMap network:
 
-| planner | completed | stranded | mean $ | mean gen $ | stops |
-|---|---|---|---|---|---|
-| `farthest` | 400 | 0 | $12.36 | $25.71 | 0.60 |
-| `cheapest` | 391 | **9** | $12.18 | $29.14 | 2.48 |
-| `min-wait` | 400 | 0 | $14.15 | $29.68 | 0.84 |
-| `generalised` | 392 | **8** | $12.23 | $28.17 | 2.23 |
-| `optimal` | **400** | **0** | $12.70 | **$25.41** | 0.86 |
+| planner | completed | mean $ | mean gen $ | stops |
+|---|---|---|---|---|
+| `farthest` | 400 | **$12.36** | $25.71 | 0.60 |
+| `cheapest` | 400 | $12.66 | $31.22 | 3.02 |
+| `min-wait` | 400 | $14.15 | $29.68 | 0.84 |
+| `generalised` | 400 | $12.64 | $29.94 | 2.70 |
+| `optimal` | 400 | $12.69 | **$25.40** | 0.86 |
 
-`cheapest` and `generalised` are the two planners that optimise per-stop cost, and they
-are the two that lose vehicles. The failure is the thrashing pattern from Finding 4 taken
-to its conclusion: many tiny top-ups, each locally the cheapest available move, until the
-vehicle has spent its margin and no legal move remains. `optimal` finishes every trip
-*and* posts the lowest generalised cost, because it is solving the journey rather than
-the next hop.
+`cheapest` and `generalised` score only the next leg, and the next charger is always the
+cheapest one to reach. So a vehicle whose battery cannot cover the rest of its trip hops
+from charger to charger, topping up a fraction of a kWh each time. A few vehicles stop 39
+times. `cheapest` does not even end up cheapest: `farthest`, the naive baseline, spends less.
 
-This is the clearest argument in the repo for the state-space planner, and it only shows
-up on a network dense and irregular enough to offer a bad greedy move at every node.
+**This finding used to say something else.** It reported that these two planners *stranded*
+9 and 8 vehicles, which `optimal` rescued. They did not. Every one of those vehicles had
+hit a limit of 40 simulation steps — a guard against planners that never finish — and was
+counted as stranded for stopping often. With the guard moved out of the way, all 400
+arrive. The behaviour is still poor; it is expensive rather than fatal.
+
+One caution about the scale: the batteries in this dataset are 7–13 kWh, shrunk so that
+trips across one city need a charge at all. No real car behaves like this in Sydney.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/sydney-real-map-dark.svg">
-  <img alt="227 OpenStreetMap charging stations across greater Sydney, coloured by peak charger load, with 11 candidate sites marked as hollow rings." src="docs/sydney-real-map-light.svg">
+  <img alt="227 OpenStreetMap charging stations across greater Sydney, coloured by peak charger load under the generalised planner, with 11 candidate sites marked as hollow rings." src="docs/sydney-real-map-light.svg">
 </picture>
 
 ### 9. A second domain: when rest areas fill, what strands a driver is how little slack it kept
@@ -466,8 +497,9 @@ Corrections are applied in [`tools/build_datasets.py`](tools/build_datasets.py)
 with the reasoning recorded in [`data/sydney/PROVENANCE.md`](data/sydney/PROVENANCE.md).
 The raw originals are preserved untouched under `data/sydney/raw/`, so every edit
 is auditable. The loader now fails loudly with a line number rather than
-silently absorbing malformed input, and `evnet inspect` reports asymmetry,
-isolated nodes and disconnection.
+silently absorbing malformed input, and `evnet inspect` reports isolated nodes,
+disconnection and impossible distances. Edges are loaded as two-way roads, so the format
+cannot express a one-way street, or an asymmetry.
 
 ## Build
 
@@ -477,7 +509,7 @@ network access; later builds do not.
 ```bash
 cmake --preset debug          # or: release
 cmake --build --preset debug --parallel
-ctest --preset debug          # 74 tests, 1218 assertions
+ctest --preset debug          # 117 tests
 ./build/debug/evnet compare --network data/hume --demands data/hume/demands.csv
 ```
 
@@ -598,7 +630,7 @@ python3 tools/render_charts.py --out docs
 
 Regenerates the five figures above. Four of them run the engine to get their numbers;
 only the saturation chart reads a cached `data/saturation-sweep.csv`, because the sweep
-it comes from takes ten minutes. Every figure carries the command that produced it in
+it comes from is slow in a debug build. Every figure carries the command that produced it in
 its footer, so nothing in this README is a number without a way to reproduce it.
 
 The same discipline as the maps applies: form chosen for the data's job before any
@@ -669,6 +701,15 @@ event queue processes arrivals in nondecreasing time order, this is provably
 equivalent to a single station-wide FIFO queue — an earlier arrival is always
 assigned first and so always takes the earliest slot. Exact waits therefore fall out
 of a min-scan, and no `StartCharge`/`FinishCharge` events are needed at all.
+
+**Compare only like with like.** Every mean is over completed trips, so a planner that
+loses the difficult ones averages an easier set and looks cheaper for it. `compare`
+therefore names winners only among the planners that finished the most trips, and says
+which it left out.
+
+**The same arithmetic everywhere.** The build turns off fused multiply-add, which ARM
+compilers use by default and x86 ones do not. That one rounding was enough to flip
+near-ties in `optimal` and stop the committed results reproducing on Apple Silicon.
 
 **One copy of the feasibility rules.** Both stranding guards and the energy
 arithmetic live in `candidates.cpp`, shared by both engines behind a `WaitOracle`

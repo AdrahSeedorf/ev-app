@@ -2,10 +2,12 @@
 
 #include <algorithm>
 #include <cmath>
+#include <set>
 #include <stdexcept>
 
 #include "evnet/candidates.hpp"
 #include "evnet/csv.hpp"
+#include "evnet/validate.hpp"
 
 namespace evnet {
 namespace {
@@ -19,8 +21,29 @@ constexpr Resource kResourceEpsilon = 1e-6;
 
 }  // namespace
 
+void Demand::validate() const {
+    const std::string who = "demand " + std::to_string(id) + " ";
+    require(positive(capacity), who + "has no capacity");
+    require(positive(consumption), who + "has non-positive consumption");
+    require(nonNegative(level), who + "starts with less than nothing");
+    require(level <= capacity, who + "starts with more than its capacity");
+    require(nonNegative(requiredAmount), who + "asks for a negative top-up");
+    require(nonNegative(releaseHour), who + "departs before the run starts");
+    require(!isTopUp() || origin == destination, who + "is a top-up that does not return to its origin");
+}
+
+void SimulationConfig::validate() const {
+    FeasibilityConfig shared;
+    shared.travelCostPerKm = travelCostPerKm;
+    shared.reserveFraction = reserveFraction;
+    shared.validate();
+    require(nonNegative(valueOfTimePerHour), "value of time must be zero or more");
+    require(maxStopsPerTrip > 0, "the stop limit must be above zero");
+}
+
 std::vector<Demand> Demand::load(const std::string& csvPath) {
     const csv::Reader reader(csvPath);
+    std::set<int> seen;
     reader.requireColumns({"id", "origin_id", "destination_id"});
     // EV names, as every shipped dataset uses, or the engine's neutral ones: a
     // driver's clock is not a battery. See Network::load.
@@ -43,15 +66,14 @@ std::vector<Demand> Demand::load(const std::string& csvPath) {
         // Optional: absent in stage 1 datasets, which then all release at t=0.
         if (row.has("release_hour")) demand.releaseHour = row.number("release_hour");
 
-        if (demand.capacity <= 0.0) {
-            throw std::runtime_error("demand " + std::to_string(demand.id) + " has no capacity");
+        try {
+            demand.validate();
+        } catch (const std::invalid_argument& e) {
+            throw std::runtime_error("csv: line " + std::to_string(row.lineNumber()) + ": " + e.what());
         }
-        if (demand.consumption <= 0.0) {
-            throw std::runtime_error("demand " + std::to_string(demand.id) + " has non-positive consumption");
-        }
-        if (demand.level > demand.capacity) {
-            throw std::runtime_error("demand " + std::to_string(demand.id) +
-                                     " starts with more than its capacity");
+        if (!seen.insert(demand.id).second) {
+            throw std::runtime_error("csv: line " + std::to_string(row.lineNumber()) + ": demand id " +
+                                     std::to_string(demand.id) + " is used twice");
         }
         demands.push_back(demand);
     }
@@ -59,7 +81,9 @@ std::vector<Demand> Demand::load(const std::string& csvPath) {
 }
 
 Allocator::Allocator(const Network& network, const Router& router, SimulationConfig config)
-    : network_(&network), router_(&router), config_(config) {}
+    : network_(&network), router_(&router), config_(config) {
+    config_.validate();
+}
 
 std::vector<Candidate> Allocator::candidatesFor(NodeId at,
                                                 NodeId destination,
@@ -195,11 +219,13 @@ TripResult Allocator::runTopUp(const Demand& demand, const Policy& policy, Stati
     result.energyCost = chosen->energyCost;
     result.waitHours = chosen->waitHours;
     result.serviceHours = chosen->serviceHours;
+    result.shortfall = topUpShortfall(demand.requiredAmount, chosen->amount);
     result.completed = true;
     return result;
 }
 
 TripResult Allocator::runOne(const Demand& demand, const Policy& policy, StationState& state) const {
+    demand.validate();
     return demand.isTopUp() ? runTopUp(demand, policy, state) : runJourney(demand, policy, state);
 }
 
@@ -229,6 +255,7 @@ Summary Allocator::summarise(const std::vector<TripResult>& results,
             continue;
         }
         ++summary.completed;
+        if (result.shortfall > 0.0) ++summary.underfilled;
         summary.meanMoneyCost += result.moneyCost();
         summary.meanGeneralisedCost += result.generalisedCost(config_.valueOfTimePerHour);
         summary.meanWaitHours += result.waitHours;

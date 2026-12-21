@@ -143,10 +143,18 @@ def main() -> int:
               f"{best['planner']:<13} {worst['planner']:<13}")
 
     if args.out:
+        # The committed data/saturation-sweep.csv, exactly: the charts read it.
         with args.out.open("w", newline="") as fh:
-            writer = csv.DictWriter(fh, fieldnames=list(rows[0].keys()))
-            writer.writeheader()
-            writer.writerows(rows)
+            fh.write(f"# Output of tools/saturation_sweep.py on data/hume, seed {SEED}.\n"
+                     "# Committed so the charts are reproducible without rerunning the sweep.\n")
+            writer = csv.writer(fh, lineterminator="\n")
+            writer.writerow(["fleet", "planner", "stranded", "mean_wait_h", "p95_wait_h",
+                             "peak_utilisation", "mean_generalised"])
+            for r in rows:
+                writer.writerow([r["fleet"], r["planner"], r["stranded"],
+                                 f"{float(r['mean_wait_h']):.2f}", f"{float(r['p95_wait_h']):.2f}",
+                                 f"{float(r['peak_utilisation']) * 100:.0f}",
+                                 f"{float(r['mean_generalised']):.2f}"])
         print(f"\nwrote {args.out}")
     return 0
 

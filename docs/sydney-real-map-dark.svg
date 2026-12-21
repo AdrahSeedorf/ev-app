@@ -633,7 +633,7 @@
 <circle cx="640.4" cy="481.1" r="7.1" fill="#184f95" stroke="#1a1a19" stroke-width="2"/>
 </g>
 <g>
-<title>NRMA — 2 chargers, $0.55/kWh — peak load 50%, mean 2%</title>
+<title>NRMA — 2 chargers, $0.55/kWh — peak load 50%, mean 3%</title>
 <circle cx="527.0" cy="384.3" r="8.0" fill="#3987e5" stroke="#1a1a19" stroke-width="2"/>
 </g>
 <g>
@@ -653,7 +653,7 @@
 <circle cx="666.5" cy="454.0" r="7.1" fill="#9ec5f4" stroke="#1a1a19" stroke-width="2"/>
 </g>
 <g>
-<title>Chargefox #3 — 1 chargers, $0.55/kWh — peak load 100%, mean 7%</title>
+<title>Chargefox #3 — 1 chargers, $0.55/kWh — peak load 100%, mean 6%</title>
 <circle cx="308.0" cy="296.0" r="7.1" fill="#9ec5f4" stroke="#1a1a19" stroke-width="2"/>
 </g>
 <g>
@@ -693,7 +693,7 @@
 <circle cx="380.8" cy="446.4" r="9.2" fill="#256abf" stroke="#1a1a19" stroke-width="2"/>
 </g>
 <g>
-<title>Bell Resources — 1 chargers, $0.55/kWh — peak load 100%, mean 7%</title>
+<title>Bell Resources — 1 chargers, $0.55/kWh — peak load 100%, mean 6%</title>
 <circle cx="665.5" cy="406.4" r="7.1" fill="#9ec5f4" stroke="#1a1a19" stroke-width="2"/>
 </g>
 <g>
@@ -713,7 +713,7 @@
 <circle cx="626.3" cy="457.2" r="9.2" fill="#256abf" stroke="#1a1a19" stroke-width="2"/>
 </g>
 <g>
-<title>Evie Networks #4 — 1 chargers, $0.55/kWh — peak load 100%, mean 7%</title>
+<title>Evie Networks #4 — 1 chargers, $0.55/kWh — peak load 100%, mean 6%</title>
 <circle cx="337.4" cy="219.3" r="7.1" fill="#9ec5f4" stroke="#1a1a19" stroke-width="2"/>
 </g>
 <g>
@@ -773,7 +773,7 @@
 <circle cx="520.9" cy="520.7" r="7.1" fill="#9ec5f4" stroke="#1a1a19" stroke-width="2"/>
 </g>
 <g>
-<title>Jolt #10 — 1 chargers, $0.55/kWh — peak load 100%, mean 4%</title>
+<title>Jolt #10 — 1 chargers, $0.55/kWh — peak load 100%, mean 5%</title>
 <circle cx="565.8" cy="441.5" r="7.1" fill="#9ec5f4" stroke="#1a1a19" stroke-width="2"/>
 </g>
 <g>
@@ -797,7 +797,7 @@
 <circle cx="551.9" cy="414.9" r="7.1" fill="#9ec5f4" stroke="#1a1a19" stroke-width="2"/>
 </g>
 <g>
-<title>Evie Networks #10 — 2 chargers, $0.55/kWh — peak load 50%, mean 5%</title>
+<title>Evie Networks #10 — 2 chargers, $0.55/kWh — peak load 50%, mean 4%</title>
 <circle cx="361.7" cy="505.0" r="8.0" fill="#3987e5" stroke="#1a1a19" stroke-width="2"/>
 </g>
 <g>
@@ -917,7 +917,7 @@
 <circle cx="661.5" cy="399.7" r="8.0" fill="#3987e5" stroke="#1a1a19" stroke-width="2"/>
 </g>
 <g>
-<title>NRMA #2 — 1 chargers, $0.55/kWh — peak load 100%, mean 4%</title>
+<title>NRMA #2 — 1 chargers, $0.55/kWh — peak load 100%, mean 5%</title>
 <circle cx="653.3" cy="418.9" r="7.1" fill="#9ec5f4" stroke="#1a1a19" stroke-width="2"/>
 </g>
 <g>
@@ -981,7 +981,7 @@
 <circle cx="522.4" cy="272.2" r="7.1" fill="#9ec5f4" stroke="#1a1a19" stroke-width="2"/>
 </g>
 <g>
-<title>bp pulse #12 — 2 chargers, $0.55/kWh — peak load 50%, mean 5%</title>
+<title>bp pulse #12 — 2 chargers, $0.55/kWh — peak load 50%, mean 4%</title>
 <circle cx="411.9" cy="291.7" r="8.0" fill="#3987e5" stroke="#1a1a19" stroke-width="2"/>
 </g>
 <g>
@@ -1013,7 +1013,7 @@
 <circle cx="377.5" cy="193.2" r="7.1" fill="#9ec5f4" stroke="#1a1a19" stroke-width="2"/>
 </g>
 <g>
-<title>Station 102 — 2 chargers, $0.55/kWh — peak load 50%, mean 1%</title>
+<title>Station 102 — 2 chargers, $0.55/kWh — peak load 50%, mean 3%</title>
 <circle cx="560.2" cy="456.8" r="8.0" fill="#3987e5" stroke="#1a1a19" stroke-width="2"/>
 </g>
 <g>
@@ -1097,7 +1097,7 @@
 <circle cx="269.6" cy="649.2" r="9.2" fill="#184f95" stroke="#1a1a19" stroke-width="2"/>
 </g>
 <g>
-<title>Engie #2 — 2 chargers, $0.55/kWh — peak load 50%, mean 2%</title>
+<title>Engie #2 — 2 chargers, $0.55/kWh — peak load 50%, mean 3%</title>
 <circle cx="534.2" cy="394.4" r="8.0" fill="#3987e5" stroke="#1a1a19" stroke-width="2"/>
 </g>
 <g>
@@ -1113,7 +1113,7 @@
 <circle cx="415.3" cy="482.4" r="8.0" fill="#3987e5" stroke="#1a1a19" stroke-width="2"/>
 </g>
 <g>
-<title>Evie Networks #22 — 4 chargers, $0.55/kWh — peak load 50%, mean 5%</title>
+<title>Evie Networks #22 — 4 chargers, $0.55/kWh — peak load 50%, mean 4%</title>
 <circle cx="311.7" cy="601.4" r="9.2" fill="#3987e5" stroke="#1a1a19" stroke-width="2"/>
 </g>
 <g>
@@ -1169,11 +1169,11 @@
 <circle cx="596.3" cy="450.5" r="7.1" fill="#184f95" stroke="#1a1a19" stroke-width="2"/>
 </g>
 <g>
-<title>NRMA #3 — 1 chargers, $0.55/kWh — peak load 100%, mean 7%</title>
+<title>NRMA #3 — 1 chargers, $0.55/kWh — peak load 100%, mean 6%</title>
 <circle cx="337.5" cy="483.0" r="7.1" fill="#9ec5f4" stroke="#1a1a19" stroke-width="2"/>
 </g>
 <g>
-<title>Bankstown Supercharger — 6 chargers, $0.55/kWh — peak load 0%, mean 0%</title>
+<title>Bankstown Supercharger — 6 chargers, $0.55/kWh — peak load 17%, mean 0%</title>
 <circle cx="486.7" cy="486.1" r="10.1" fill="#184f95" stroke="#1a1a19" stroke-width="2"/>
 </g>
 <g>
@@ -1261,7 +1261,7 @@
 <circle cx="305.4" cy="236.1" r="9.2" fill="#256abf" stroke="#1a1a19" stroke-width="2"/>
 </g>
 <g>
-<title>Chargefox #17 — 2 chargers, $0.55/kWh — peak load 50%, mean 1%</title>
+<title>Chargefox #17 — 2 chargers, $0.55/kWh — peak load 50%, mean 2%</title>
 <circle cx="526.5" cy="489.1" r="8.0" fill="#3987e5" stroke="#1a1a19" stroke-width="2"/>
 </g>
 <g>
@@ -1317,7 +1317,7 @@
 <circle cx="667.2" cy="445.0" r="10.9" fill="#184f95" stroke="#1a1a19" stroke-width="2"/>
 </g>
 <g>
-<title>Evie Networks #29 — 6 chargers, $0.55/kWh — peak load 17%, mean 0%</title>
+<title>Evie Networks #29 — 6 chargers, $0.55/kWh — peak load 17%, mean 1%</title>
 <circle cx="546.1" cy="405.4" r="10.1" fill="#184f95" stroke="#1a1a19" stroke-width="2"/>
 </g>
 <g>
@@ -1357,7 +1357,7 @@
 <circle cx="684.5" cy="479.1" r="9.2" fill="#256abf" stroke="#1a1a19" stroke-width="2"/>
 </g>
 <g>
-<title>Exploren #12 — 4 chargers, $0.55/kWh — peak load 25%, mean 1%</title>
+<title>Exploren #12 — 4 chargers, $0.55/kWh — peak load 25%, mean 2%</title>
 <circle cx="544.3" cy="470.1" r="9.2" fill="#256abf" stroke="#1a1a19" stroke-width="2"/>
 </g>
 <g>
@@ -1449,7 +1449,7 @@
 <circle cx="665.1" cy="476.2" r="7.1" fill="#184f95" stroke="#1a1a19" stroke-width="2"/>
 </g>
 <g>
-<title>Tesla Supercharger #9 — 1 chargers, $0.55/kWh — peak load 100%, mean 7%</title>
+<title>Tesla Supercharger #9 — 1 chargers, $0.55/kWh — peak load 100%, mean 6%</title>
 <circle cx="575.0" cy="596.9" r="7.1" fill="#9ec5f4" stroke="#1a1a19" stroke-width="2"/>
 </g>
 <g>
@@ -1481,7 +1481,7 @@
 <circle cx="432.0" cy="228.8" r="10.9" fill="#184f95" stroke="#1a1a19" stroke-width="2"/>
 </g>
 <g>
-<title>EVX #4 — 2 chargers, $0.55/kWh — peak load 50%, mean 3%</title>
+<title>EVX #4 — 2 chargers, $0.55/kWh — peak load 50%, mean 4%</title>
 <circle cx="611.5" cy="423.6" r="8.0" fill="#3987e5" stroke="#1a1a19" stroke-width="2"/>
 </g>
 <g>
@@ -1521,7 +1521,7 @@
 <circle cx="691.0" cy="431.6" r="7.1" fill="#9ec5f4" stroke="#1a1a19" stroke-width="2"/>
 </g>
 <g>
-<title>Chargefox #23 — 1 chargers, $0.55/kWh — peak load 100%, mean 5%</title>
+<title>Chargefox #23 — 1 chargers, $0.55/kWh — peak load 100%, mean 6%</title>
 <circle cx="589.3" cy="437.7" r="7.1" fill="#9ec5f4" stroke="#1a1a19" stroke-width="2"/>
 </g>
 <g>

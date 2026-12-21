@@ -11,6 +11,7 @@ FetchContent_MakeAvailable(Catch2)
 
 add_executable(evnet_tests
         test_admission.cpp
+        test_correctness.cpp
         test_datasets.cpp
         test_domain.cpp
         test_network.cpp
@@ -37,3 +38,7 @@ endif()
 list(APPEND CMAKE_MODULE_PATH ${catch2_SOURCE_DIR}/extras)
 include(Catch)
 catch_discover_tests(evnet_tests)
+
+add_test(NAME cli_options
+        COMMAND ${CMAKE_COMMAND} -DEVNET=$<TARGET_FILE:evnet> -DROOT=${CMAKE_CURRENT_SOURCE_DIR}/..
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/test_cli.cmake)
