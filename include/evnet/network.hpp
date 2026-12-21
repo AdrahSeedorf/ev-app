@@ -1,12 +1,14 @@
 #pragma once
 
 #include <cstddef>
+#include <istream>
 #include <memory>
 #include <optional>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
+#include "evnet/csv.hpp"
 #include "evnet/domain.hpp"
 #include "evnet/geo.hpp"
 #include "evnet/quantities.hpp"
@@ -58,6 +60,8 @@ public:
     /// Load from the unified CSV schema. Throws std::runtime_error on malformed
     /// input -- deliberately loud, because the legacy data was silently corrupt.
     static Network load(const std::string& nodesCsvPath, const std::string& edgesCsvPath);
+    /// The same, from open streams, for callers with no file system.
+    static Network load(std::istream& nodesCsv, std::istream& edgesCsv);
 
     void addNode(Node node);
     void addEdge(NodeId a, NodeId b, Km distanceKm, bool bidirectional = true);
@@ -107,6 +111,8 @@ public:
     void setDomain(std::shared_ptr<const Domain> domain);
 
 private:
+    static Network parse(const csv::Reader& nodesCsv, const csv::Reader& edgesCsv);
+
     std::vector<Node> nodes_;
     std::vector<std::vector<Edge>> adjacency_;
     std::unordered_map<std::string, NodeId> byName_;

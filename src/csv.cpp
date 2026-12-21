@@ -93,10 +93,15 @@ Reader::Reader(const std::string& path) : path_(path) {
     if (!file) {
         throw std::runtime_error("csv: cannot open '" + path + "'");
     }
+    parse(file);
+}
 
+Reader::Reader(std::istream& in, std::string name) : path_(std::move(name)) { parse(in); }
+
+void Reader::parse(std::istream& in) {
     std::string line;
     std::size_t lineNumber = 0;
-    while (std::getline(file, line)) {
+    while (std::getline(in, line)) {
         ++lineNumber;
         const std::string trimmed = trim(line);
         if (trimmed.empty() || trimmed[0] == '#') continue;
@@ -109,7 +114,7 @@ Reader::Reader(const std::string& path) : path_(path) {
     }
 
     if (header_.empty()) {
-        throw std::runtime_error("csv: '" + path + "' contains no header row");
+        throw std::runtime_error("csv: '" + path_ + "' contains no header row");
     }
 }
 

@@ -36,10 +36,12 @@ add_library(evnet_core STATIC
         src/candidates.cpp
         src/csv.cpp
         src/domain.cpp
+        src/json.cpp
         src/network.cpp
         src/planner.cpp
         src/policy.cpp
         src/router.cpp
+        src/scenario.cpp
         src/simulation.cpp
         src/simulator.cpp
         src/siting.cpp

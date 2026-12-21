@@ -107,7 +107,9 @@ python3 tools/saturation_sweep.py                                     # where co
 ```
 
 Add `--format csv` to `compare` for machine-readable output, which is how the
-analysis in `tools/` drives the engine.
+analysis in `tools/` drives the engine. `--format json` works on every command
+(events engine only) and gives the whole answer, down to each vehicle's stops;
+[docs/json-output.md](docs/json-output.md) describes it.
 
 ### Planners
 
@@ -509,7 +511,7 @@ network access; later builds do not.
 ```bash
 cmake --preset debug          # or: release
 cmake --build --preset debug --parallel
-ctest --preset debug          # 117 tests
+ctest --preset debug          # 131 tests
 ./build/debug/evnet compare --network data/hume --demands data/hume/demands.csv
 ```
 
@@ -694,6 +696,12 @@ innermost loop over candidates × demands and allocated a fresh array every
 iteration. `Router` depends only on topology, never on which nodes carry
 stations, so the siting search builds one router and reuses it across every
 candidate placement — adding a charger does not move any roads.
+
+**One way in.** [`scenario.hpp`](include/evnet/scenario.hpp) holds the whole public
+interface: a `Scenario` is everything a run depends on, and five functions answer it with
+plain values. The CLI is one caller; a browser build would be another, and can load a
+dataset from memory rather than from files. Each command used to wire up its own router,
+planner and simulator, which is how two of them came to disagree about stop overhead.
 
 **One event type in the simulator.** A vehicle wanting to charge takes the charger
 that frees soonest, starting at `max(arrival, that charger's free time)`. Because the

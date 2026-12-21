@@ -17,6 +17,7 @@ add_executable(evnet_tests
         test_network.cpp
         test_policy.cpp
         test_router.cpp
+        test_scenario.cpp
         test_schema.cpp
         test_service.cpp
         test_simulation.cpp
@@ -25,7 +26,8 @@ add_executable(evnet_tests
         test_station_runtime.cpp
         test_truck.cpp)
 
-target_link_libraries(evnet_tests PRIVATE evnet_core Catch2::Catch2WithMain)
+find_package(Threads REQUIRED)
+target_link_libraries(evnet_tests PRIVATE evnet_core Catch2::Catch2WithMain Threads::Threads)
 
 # Dataset tests read the shipped CSVs, so they need the repository root.
 target_compile_definitions(evnet_tests PRIVATE

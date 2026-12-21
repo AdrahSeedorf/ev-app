@@ -1,5 +1,6 @@
 #pragma once
 
+#include <istream>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -43,6 +44,13 @@ class Reader {
 public:
     /// Throws std::runtime_error if the file cannot be opened or has no header.
     explicit Reader(const std::string& path);
+    /// Reads from memory, or anywhere else. `name` stands in for the path in errors.
+    Reader(std::istream& in, std::string name);
+
+    // Rows point at this object's header, so a copy or a move would leave them
+    // pointing at the original.
+    Reader(const Reader&) = delete;
+    Reader& operator=(const Reader&) = delete;
 
     const std::vector<std::string>& header() const { return header_; }
     const std::vector<Row>& rows() const { return rows_; }
@@ -57,6 +65,8 @@ public:
     std::string oneOf(const std::vector<std::string>& alternatives) const;
 
 private:
+    void parse(std::istream& in);
+
     std::string path_;
     std::vector<std::string> header_;
     std::vector<Row> rows_;

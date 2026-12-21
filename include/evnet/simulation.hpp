@@ -1,8 +1,10 @@
 #pragma once
 
+#include <istream>
 #include <string>
 #include <vector>
 
+#include "evnet/csv.hpp"
 #include "evnet/network.hpp"
 #include "evnet/policy.hpp"
 #include "evnet/router.hpp"
@@ -45,6 +47,11 @@ struct Demand {
     void validate() const;
 
     static std::vector<Demand> load(const std::string& csvPath);
+    /// The same, from an open stream, for callers with no file system.
+    static std::vector<Demand> load(std::istream& csv);
+
+private:
+    static std::vector<Demand> parse(const csv::Reader& reader);
 };
 
 struct Stop {
@@ -56,6 +63,9 @@ struct Stop {
     /// Level on leaving the station. For an EV, charge in the battery; for a
     /// driver, legal hours in hand after the rest.
     Resource levelAfter{0.0};
+    /// When the agent reached the station; service starts `waitHours` later. Always
+    /// zero from the static engine, which has no clock.
+    Hours arrivalHour{0.0};
 };
 
 struct TripResult {

@@ -42,7 +42,12 @@ void SimulationConfig::validate() const {
 }
 
 std::vector<Demand> Demand::load(const std::string& csvPath) {
-    const csv::Reader reader(csvPath);
+    return parse(csv::Reader(csvPath));
+}
+
+std::vector<Demand> Demand::load(std::istream& csv) { return parse(csv::Reader(csv, "demands.csv")); }
+
+std::vector<Demand> Demand::parse(const csv::Reader& reader) {
     std::set<int> seen;
     reader.requireColumns({"id", "origin_id", "destination_id"});
     // EV names, as every shipped dataset uses, or the engine's neutral ones: a
@@ -161,7 +166,7 @@ TripResult Allocator::runJourney(const Demand& demand, const Policy& policy, Sta
 
         state.enqueue(chosen->node);
         result.stops.push_back(Stop{chosen->node, chosen->amount, chosen->energyCost,
-                                   chosen->waitHours, chosen->serviceHours, chosen->levelAfter});
+                                   chosen->waitHours, chosen->serviceHours, chosen->levelAfter, 0.0});
         result.energyCost += chosen->energyCost;
         result.waitHours += chosen->waitHours;
         result.serviceHours += chosen->serviceHours;
@@ -213,7 +218,7 @@ TripResult Allocator::runTopUp(const Demand& demand, const Policy& policy, Stati
 
     state.enqueue(chosen->node);
     result.stops.push_back(Stop{chosen->node, chosen->amount, chosen->energyCost,
-                               chosen->waitHours, chosen->serviceHours, chosen->levelAfter});
+                               chosen->waitHours, chosen->serviceHours, chosen->levelAfter, 0.0});
     result.distanceKm = 2.0 * chosen->detourKm;
     result.travelCost = chosen->travelCost;
     result.energyCost = chosen->energyCost;

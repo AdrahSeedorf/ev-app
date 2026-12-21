@@ -114,7 +114,8 @@ std::vector<TimedTrip> Simulator::run(const std::vector<Demand>& demands,
             const Dollars cost = delivered * network_->node(runner.at).station->pricePerUnit;
             runner.level = after;
             runner.trip.stops.push_back(
-                Stop{runner.at, delivered, cost, record.wait(), record.service(), after});
+                Stop{runner.at, delivered, cost, record.wait(), record.service(), after,
+                     record.arrival});
             runner.trip.energyCost += cost;
             runner.trip.waitHours += record.wait();
             runner.trip.serviceHours += record.service();
