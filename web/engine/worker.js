@@ -1,9 +1,9 @@
 // Runs the engine off the page's thread. Speaks only to client.js: `{id, method, args}`
 // in, `{id, result}` or `{id, error}` out, one reply per request.
 
-import { createEngine } from './engine.js';
+import { createEngine, Engine } from './engine.js';
 
-const METHODS = ['load', 'configure', 'describe', 'simulate', 'compare', 'route', 'site'];
+const METHODS = Object.getOwnPropertyNames(Engine.prototype).filter((name) => name !== 'constructor');
 const ready = createEngine();
 // Each request reports a failed start for itself; this stops it being reported twice.
 ready.catch(() => {});

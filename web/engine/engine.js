@@ -45,6 +45,19 @@ export class Engine {
     unwrap(this.#core.configure(merge(this.#need().config, config, 'config')));
   }
 
+  /**
+   * Build a station at a node, or replace the one there, for every later call until
+   * `unbuild` or `load`. Only one at a time: building again undoes the last.
+   */
+  build({ node, station = {} }) {
+    unwrap(this.#core.build(node, merge(this.#need().station, station, 'station')));
+  }
+
+  /** Go back to the stations that were loaded. */
+  unbuild() {
+    unwrap(this.#core.unbuild());
+  }
+
   /** Places, stations and roads. */
   describe() {
     return unwrap(this.#core.describe());

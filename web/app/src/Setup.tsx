@@ -51,7 +51,7 @@ export function Setup({ question, onChange }: { question: Question; onChange: (q
     <section className="setup">
       <label>
         Network
-        <select value={question.dataset} onChange={(event) => onChange({ ...question, dataset: event.target.value })}>
+        <select value={question.dataset} onChange={(event) => onChange({ ...question, dataset: event.target.value, build: null })}>
           {DATASETS.map(({ id, title }) => <option key={id} value={id}>{title}</option>)}
         </select>
       </label>

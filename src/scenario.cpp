@@ -48,6 +48,14 @@ std::vector<StationLoad> stationLoads(const Network& network, const StationRunti
     return loads;
 }
 
+void requireUsable(const Station& station, const Domain& domain) {
+    require(station.servers > 0, "a new station needs at least one charger");
+    require(nonNegative(station.pricePerUnit), "a new station's price must be zero or more");
+    // Only the domain knows whether power matters: a rest area needs none.
+    require(nonNegative(station.ratePerHour) && (station.ratePerHour > 0.0 || domain.name() == "truck"),
+            "a new station's power must be above zero");
+}
+
 /// The only place outside Siting that puts an event-driven run together.
 FleetRun run(const Scenario& scenario, const Router& router, const std::vector<Demand>& demands,
              const std::string& plannerName, const RunOptions& options) {
@@ -106,6 +114,12 @@ void reconfigure(Scenario& scenario, const SimulatorConfig& config) {
     config.validate();
     scenario.network.setDomain(makeDomain(scenario.network.domain().name(), config.speedKmh));
     scenario.config = config;
+}
+
+void buildStation(Scenario& scenario, NodeId node, const Station& station) {
+    require(scenario.network.contains(node), "the place to build is not a node in this network");
+    requireUsable(station, scenario.network.domain());
+    scenario.network.setStation(node, station);
 }
 
 Scenario loadScenario(const std::string& networkDir, const std::string& demandsPath,
@@ -177,11 +191,7 @@ RoutePlan planRoute(const Scenario& scenario, const Demand& demand, const std::s
 
 SitingStudy rankSites(const Scenario& scenario, const std::string& planner, const Station& prototype,
                       std::size_t topN) {
-    require(prototype.servers > 0, "a new station needs at least one charger");
-    require(nonNegative(prototype.pricePerUnit), "a new station's price must be zero or more");
-    // Only the domain knows whether power matters: a rest area needs none.
-    require(nonNegative(prototype.ratePerHour) && (prototype.ratePerHour > 0.0 || scenario.network.domain().name() == "truck"),
-            "a new station's power must be above zero");
+    requireUsable(prototype, scenario.network.domain());
     const Siting siting(scenario.network, scenario.config);
     SitingStudy study;
     study.planner = planner;

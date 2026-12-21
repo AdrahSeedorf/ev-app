@@ -138,4 +138,5 @@ export interface SitingDocument extends Document<'siting'> {
 
 export interface SimulateOptions { planner?: string; events?: boolean }
 export interface RouteOptions { from: number; to: number; planner?: string; vehicle?: Partial<Vehicle> }
+export interface BuildOptions { node: number; station?: Partial<Station> }
 export interface SiteOptions { planner?: string; station?: Partial<Station>; top?: number }

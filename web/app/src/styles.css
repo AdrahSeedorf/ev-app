@@ -67,9 +67,15 @@ button.link:hover { text-decoration: underline; }
 
 .setup label { display: grid; gap: .25rem; font-weight: 500; }
 .setup select, .setup input { font-weight: 400; width: 100%; }
-.setup .hint { margin: .35rem 0 .9rem; }
-.setup form { display: grid; gap: .75rem; padding-top: .75rem; }
+.setup > .hint { margin: .35rem 0 .9rem; }
+.setup form { display: grid; gap: .75rem; }
+.setup details form { padding-top: .75rem; }
 .setup summary { cursor: pointer; font-weight: 500; }
+.row { display: flex; gap: .5rem; }
+.row label { flex: 1; min-width: 0; }
+.after { margin-top: .75rem; }
+h3 { font-size: .9375rem; margin: 0 0 .35rem; }
+button:disabled { opacity: .5; cursor: default; }
 .buttons { display: flex; flex-wrap: wrap; gap: .5rem; }
 
 .counts { margin: 0 0 .6rem; }

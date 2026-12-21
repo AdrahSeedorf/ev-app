@@ -70,6 +70,11 @@ Scenario parseScenario(const std::string& name, const std::string& nodesCsv, con
 /// an impossible config it throws and the scenario is left as it was.
 void reconfigure(Scenario& scenario, const SimulatorConfig& config);
 
+/// Build `station` at `node`, replacing any already there, so that every later
+/// question is answered as if it had always existed. Throws std::invalid_argument on
+/// an unknown node or a station that could serve nobody.
+void buildStation(Scenario& scenario, NodeId node, const Station& station);
+
 /// What one station did over a run.
 struct StationLoad {
     NodeId node{kNoNode};

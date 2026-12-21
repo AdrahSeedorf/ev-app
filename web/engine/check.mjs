@@ -72,7 +72,37 @@ for (const [set, from, to] of [['hume', 0, 11], ['sydney', 0, 9], ['sydney-real'
   same(`${set} compare`, engine.compare(), cli('compare', ...fleet));
   same(`${set} site`, engine.site(), cli('site', ...fleet, '--planner', 'generalised', '--top', 0));
 
+  // Ranking a site and building there are two routes to one answer. The ranking has
+  // just been checked against the command line, so this checks building.
+  const asLoaded = engine.describe();
+  const study = engine.site();
+  for (const site of study.sites.length > 3 ? [study.sites[0], study.sites.at(-1)] : study.sites) {
+    engine.build({ node: site.node });
+    const { summary, trips } = engine.simulate();
+    const users = trips.filter((trip) => trip.stops.some((stop) => stop.node === site.node)).length;
+    same(`${set} build at ${site.node}`, {
+      completed: summary.completed,
+      meanGeneralisedCost: summary.meanGeneralisedCost,
+      meanMoneyCost: summary.meanMoneyCost,
+      meanWaitHours: summary.meanWaitHours,
+      peakWaiting: summary.peakWaiting,
+      adoptionShare: users / summary.demands,
+    }, Object.fromEntries(['completed', 'meanGeneralisedCost', 'meanMoneyCost', 'meanWaitHours', 'peakWaiting', 'adoptionShare']
+      .map((key) => [key, site[key]])));
+  }
+  // Enlarging a station replaces it; building elsewhere puts the first one back.
+  const [first, second] = asLoaded.nodes.filter((node) => node.station);
+  engine.build({ node: first.id, station: { ...first.station, servers: first.station.servers + 2 } });
+  engine.build({ node: second.id, station: { ...second.station, servers: 9 } });
+  assert.deepStrictEqual(engine.describe().nodes[first.id], first);
+  assert.equal(engine.describe().nodes[second.id].station.servers, 9);
+  engine.unbuild();
+  same(`${set} unbuilt`, engine.describe(), asLoaded);
+  same(`${set} unbuilt fleet`, engine.simulate().summary, study.baseline);
+
+  engine.build({ node: second.id });
   engine.configure(OTHER_CONFIG);
+  engine.unbuild();
   same(`${set} compare, other assumptions`, engine.compare(), cli('compare', ...fleet, ...OTHER_FLAGS));
   engine.configure();
   same(`${set} compare, defaults restored`, engine.compare(), cli('compare', ...fleet));
@@ -96,6 +126,9 @@ assert.throws(() => engine.route({ from: 0, to: 99999 }), /not a node/);
 assert.throws(() => engine.route({ from: 0.5, to: 1 }), /whole number/);
 assert.throws(() => engine.route({ from: 0, to: 1, vehicle: { level: 1e9 } }), /more than its capacity/);
 assert.throws(() => engine.site({ station: { servers: 0 } }), /at least one charger/);
+assert.throws(() => empty.build({ node: 0 }), /no dataset is loaded/);
+assert.throws(() => engine.build({ node: 99999 }), /not a node/);
+assert.throws(() => engine.build({ node: 0, station: { servers: 0 } }), /at least one charger/);
 assert.deepStrictEqual(engine.describe(), before, 'a refused request must change nothing');
 
 console.log(`${compared} documents identical to ${native}; bad requests refused`);

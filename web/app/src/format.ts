@@ -1,5 +1,8 @@
 export const dollars = (value: number | null) => (value === null ? '–' : `$${value.toFixed(2)}`);
 
+/** A change: −$1.76 or +$0.30. */
+export const signedDollars = (value: number) => `${value < 0 ? '−' : '+'}${dollars(Math.abs(value))}`;
+
 export const percent = (value: number) => `${Math.round(value * 100)}%`;
 
 /** 0.02 → "1 min", 5.5 → "5 h 30 min". */

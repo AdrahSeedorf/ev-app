@@ -6,8 +6,8 @@ import { dollars, duration, percent, plannerTitle, type Wording } from './format
 import type { Replay } from './replay.ts';
 
 /** The fleet at this moment. Doubles as the map's legend. */
-export function FleetNow({ replay, clock, fleet, words }: {
-  replay: Replay; clock: Clock; fleet: FleetDocument; words: Wording;
+export function FleetNow({ network, replay, clock, fleet, words }: {
+  network: NetworkDocument; replay: Replay; clock: Clock; fleet: FleetDocument; words: Wording;
 }) {
   const now = replay.at(useClock(clock).hour);
   const rows = [
@@ -36,6 +36,7 @@ export function FleetNow({ replay, clock, fleet, words }: {
         Small dots are vehicles on the road, drawn along straight lines between places. Large circles
         are {words.stations.toLowerCase()}, bigger with more{' '}
         {words.queues ? `${words.servers}; a number above one is its queue.` : `${words.servers}. A full one turns drivers away.`}
+        {network.nodes.some((node) => !node.station) && ` Hollow rings are places with no ${words.station.toLowerCase()}.`}
       </p>
     </section>
   );

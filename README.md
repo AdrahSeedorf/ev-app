@@ -512,7 +512,7 @@ network access; later builds do not.
 ```bash
 cmake --preset debug          # or: release
 cmake --build --preset debug --parallel
-ctest --preset debug          # 138 tests
+ctest --preset debug          # 141 tests
 ./build/debug/evnet compare --network data/hume --demands data/hume/demands.csv
 ```
 
@@ -745,7 +745,8 @@ vehicles occupy a charger for a duration and then release it.
 ## The map app
 
 [`web/app`](web/app/README.md) plays a simulated day back on a map: vehicles drive, queue
-and charge, and switching planner shows the same moment under another one. The engine runs
+and charge, and switching planner shows the same moment under another one. Build a station, or add
+chargers to one, to see what it does to waits and costs. The engine runs
 in the browser, so it needs no server.
 
 ## Roadmap

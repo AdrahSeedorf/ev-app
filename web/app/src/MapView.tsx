@@ -11,6 +11,7 @@ import type { NetworkDocument, NetworkNode } from '../../engine/client.js';
 import type { Clock } from './clock.ts';
 import type { Wording } from './format.ts';
 import type { FailedVehicle, LonLat, MovingVehicle, Replay, StationState } from './replay.ts';
+import type { Build } from './siting.ts';
 import type { Rgb, Theme } from './theme.ts';
 
 // MapLibre looks for its worker next to itself, where a bundler does not leave it.
@@ -41,10 +42,12 @@ interface Props {
   words: Wording;
   credit: string | undefined;
   selected: number | null;
+  built: Build | null;
+  original: NetworkDocument;
   onSelect: (node: number | null) => void;
 }
 
-export function MapView({ network, replay, clock, theme, words, credit, selected, onSelect }: Props) {
+export function MapView({ network, replay, clock, theme, words, credit, selected, built, original, onSelect }: Props) {
   const holder = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<{ map: MapLibre; overlay: MapboxOverlay } | null>(null);
   const [noBasemap, setNoBasemap] = useState(false);
@@ -122,6 +125,8 @@ export function MapView({ network, replay, clock, theme, words, credit, selected
       to: replay.position(edge.to),
     }));
     const stations = network.nodes.filter((node) => node.station);
+    const free = network.nodes.filter((node) => !node.station);
+    const added = built ? built.station.servers - (original.nodes[built.node]!.station?.servers ?? 0) : 0;
 
     const draw = () => {
       const now = replay.at(clock.hour);
@@ -142,6 +147,19 @@ export function MapView({ network, replay, clock, theme, words, credit, selected
           getTargetPosition: (road) => road.to,
           getColor: [...theme.road, 90],
           getWidth: 1.5,
+        }),
+        new ScatterplotLayer<NetworkNode>({
+          id: 'free',
+          data: free,
+          getPosition: (node) => replay.position(node.id),
+          getRadius: 6,
+          radiusUnits: 'pixels',
+          getFillColor: theme.surface, // filled, so that the middle can be clicked too
+          stroked: true,
+          lineWidthUnits: 'pixels',
+          getLineWidth: (node) => (node.id === selected ? 4 : 2),
+          getLineColor: (node) => (node.id === selected ? theme.ink : theme.road),
+          pickable: true,
         }),
         new ScatterplotLayer<Place>({
           id: 'stations',
@@ -171,6 +189,21 @@ export function MapView({ network, replay, clock, theme, words, credit, selected
           backgroundPadding: [5, 2],
           getBorderColor: theme.waiting,
           getBorderWidth: 1.5,
+        }),
+        // Below the station, where a queue's number cannot cover it.
+        new TextLayer<Build>({
+          id: 'built',
+          data: built ? [built] : [],
+          getPosition: ({ node }) => replay.position(node),
+          getText: () => (original.nodes[built!.node]!.station ? `+${added} ${words.servers}` : 'New'),
+          getSize: 13,
+          fontWeight: 700,
+          fontFamily: 'system-ui, sans-serif',
+          getColor: theme.surface,
+          getPixelOffset: ({ station }) => [0, radius(station.servers) + 15],
+          background: true,
+          getBackgroundColor: theme.ink,
+          backgroundPadding: [5, 2],
         }),
         new ScatterplotLayer<MovingVehicle>({
           id: 'driving',
@@ -204,7 +237,7 @@ export function MapView({ network, replay, clock, theme, words, credit, selected
     };
     draw();
     return clock.onFrame(draw);
-  }, [view, network, replay, clock, theme, selected]);
+  }, [view, network, replay, clock, theme, words, selected, built, original]);
 
   useEffect(() => {
     if (!view) return;
@@ -215,6 +248,7 @@ export function MapView({ network, replay, clock, theme, words, credit, selected
         const waiting = state.waiting > 0 ? `\n${state.waiting} waiting` : '';
         return `${node.name}\n${state.charging} of ${node.station!.servers} ${words.servers} in use${waiting}`;
       }
+      if (layer?.id === 'free') return `${(object as NetworkNode).name}\nNo ${words.station.toLowerCase()} yet`;
       if (layer?.id === 'driving') {
         const { demandId, level, heading } = object as MovingVehicle;
         return `Vehicle ${demandId}, heading for ${network.nodes[heading]!.name}\n${level.toFixed(1)} ${words.unit} ${words.level}`;
@@ -228,7 +262,10 @@ export function MapView({ network, replay, clock, theme, words, credit, selected
         return text ? { text, className: 'tooltip', style: { backgroundColor: '', color: '' } } : null;
       },
       onClick: (info: PickingInfo) => {
-        onSelect(info.layer?.id === 'stations' && info.object ? (info.object as Place).node.id : null);
+        // Ask again for places alone: vehicles are drawn over them and would take the click.
+        const place = view.overlay.pickObject({ x: info.x, y: info.y, radius: 6, layerIds: ['stations', 'free'] });
+        if (!place?.object) onSelect(null);
+        else onSelect(place.layer?.id === 'free' ? (place.object as NetworkNode).id : (place.object as Place).node.id);
       },
     });
   }, [view, network, words, onSelect]);

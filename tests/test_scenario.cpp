@@ -126,6 +126,45 @@ TEST_CASE("questions about places or stations that cannot exist are refused", "[
     CHECK_THROWS_AS(rankSites(scenario, "farthest", Station{0.5, 1, 0.0}), std::invalid_argument);
 }
 
+TEST_CASE("building at a site gives what ranking it promised", "[scenario]") {
+    const std::string dir = std::string(EVNET_PROJECT_ROOT) + "/data/sydney";
+    const Scenario scenario = loadScenario(dir, dir + "/demands.csv", {});
+    const Station station = defaultsFor("ev").station;
+    const SitingStudy study = rankSites(scenario, "generalised", station);
+    REQUIRE(study.sites.size() > 1);
+    for (const SiteScore& site : study.sites) {
+        Scenario built = scenario;
+        buildStation(built, site.node, station);
+        const FleetRun after = runFleet(built, "generalised");
+        CHECK(after.summary.completed == site.completed);
+        CHECK(after.summary.meanGeneralisedCost == site.meanGeneralisedCost);
+        CHECK(after.summary.meanWaitHours == site.meanWaitHours);
+    }
+}
+
+TEST_CASE("more chargers at the busiest stop shorten the queue there", "[scenario]") {
+    const Scenario before = hume();
+    const NodeId yass = before.network.findByName("Yass");
+    REQUIRE(yass != kNoNode);
+    Station larger = *before.network.node(yass).station;
+    larger.servers += 4;
+    Scenario after = before;
+    buildStation(after, yass, larger);
+    CHECK(runFleet(after, "farthest").summary.meanWaitHours < runFleet(before, "farthest").summary.meanWaitHours);
+}
+
+TEST_CASE("a station that cannot be built leaves the scenario alone", "[scenario]") {
+    Scenario scenario = hume();
+    const std::string expected = json::describe(scenario);
+    const Station good{0.5, 2, 50.0};
+    CHECK_THROWS_AS(buildStation(scenario, 999, good), std::invalid_argument);
+    CHECK_THROWS_AS(buildStation(scenario, -1, good), std::invalid_argument);
+    CHECK_THROWS_AS(buildStation(scenario, 0, Station{0.5, 0, 50.0}), std::invalid_argument);
+    CHECK_THROWS_AS(buildStation(scenario, 0, Station{-0.5, 2, 50.0}), std::invalid_argument);
+    CHECK_THROWS_AS(buildStation(scenario, 0, Station{0.5, 2, 0.0}), std::invalid_argument);
+    CHECK(json::describe(scenario) == expected);
+}
+
 TEST_CASE("comparing planners is running each of them", "[scenario]") {
     const Scenario scenario = hume();
     const Comparison comparison = comparePlanners(scenario);

@@ -1,24 +1,41 @@
 import { useEffect, useRef, useState } from 'react';
 
 import {
-  EngineClient, type ComparisonDocument, type Config, type FleetDocument, type NetworkDocument,
+  EngineClient, type ComparisonDocument, type Config, type FleetDocument, type NetworkDocument, type Station,
 } from '../../engine/client.js';
 import { fetchDataset } from './datasets.ts';
 import { Replay } from './replay.ts';
+import type { Build } from './siting.ts';
 
 /** The assumptions a person may change; the rest keep the engine's defaults. */
 export type Assumptions = Pick<Config, 'valueOfTimePerHour' | 'speedKmh' | 'stopOverheadHours'>;
 
-export interface Question { dataset: string; planner: string; assumptions: Assumptions }
+export interface Question { dataset: string; planner: string; assumptions: Assumptions; build: Build | null }
 
 export interface Simulation {
+  /** With the new station, if there is one; `original` is without. */
   network: NetworkDocument | null;
+  original: NetworkDocument | null;
+  built: Build | null;
   fleet: FleetDocument | null;
+  /** The same fleet and planner with nothing built. */
+  before: FleetDocument | null;
   replay: Replay | null;
+  /** What a new station is like on this kind of network. */
+  usualStation: Station | null;
   /** Arrives after the run itself: it takes longer, and nothing else waits for it. */
   comparison: ComparisonDocument | null;
   busy: boolean;
   error: string | null;
+}
+
+/** What the engine has loaded, and the answers worth keeping while it does. */
+interface Loaded {
+  key: string;
+  original: NetworkDocument;
+  usualStation: Station;
+  before: Map<string, FleetDocument>;
+  built: { key: string; network: NetworkDocument } | null;
 }
 
 let shared: EngineClient | null = null;
@@ -28,13 +45,13 @@ let shared: EngineClient | null = null;
  * ready. The engine holds one dataset at a time, so an overtaken question must stop
  * asking: after every step it checks that it is still the latest.
  */
-export function useSimulation({ dataset, planner, assumptions }: Question): Simulation {
+export function useSimulation({ dataset, planner, assumptions, build }: Question): Simulation {
   const [state, setState] = useState<Simulation>({
-    network: null, fleet: null, replay: null, comparison: null, busy: true, error: null,
+    network: null, original: null, built: null, fleet: null, before: null, replay: null, usualStation: null, comparison: null, busy: true, error: null,
   });
   const latest = useRef(0);
   /** What the engine holds now, so that a change of planner need not load it again. */
-  const loaded = useRef<{ key: string; network: NetworkDocument } | null>(null);
+  const loaded = useRef<Loaded | null>(null);
   const { valueOfTimePerHour, speedKmh, stopOverheadHours } = assumptions;
 
   useEffect(() => {
@@ -44,24 +61,51 @@ export function useSimulation({ dataset, planner, assumptions }: Question): Simu
 
     const answer = async () => {
       const engine = (shared ??= new EngineClient());
-      let network = loaded.current?.key === key ? loaded.current.network : null;
-      if (!network) {
+      let holding = loaded.current?.key === key ? loaded.current : null;
+      if (!holding) {
         const files = await fetchDataset(dataset);
         if (stale()) return;
         loaded.current = null;
-        await engine.load(files);
+        const { station } = await engine.load(files);
         if (stale()) return;
         await engine.configure({ valueOfTimePerHour, speedKmh, stopOverheadHours });
         if (stale()) return;
-        network = await engine.describe();
+        const original = await engine.describe();
         if (stale()) return;
-        loaded.current = { key, network };
+        holding = loaded.current = { key, original, usualStation: station, before: new Map(), built: null };
+      }
+      const { original, usualStation } = holding;
+
+      let network = original;
+      let before = holding.before.get(planner) ?? null;
+      if (build) {
+        if (!before) {
+          await engine.unbuild();
+          if (stale()) return;
+          before = await engine.simulate({ planner });
+          if (stale()) return;
+          holding.before.set(planner, before);
+        }
+        await engine.build(build);
+        if (stale()) return;
+        // The same object for the same station: the panels take a new one for a new network.
+        const buildKey = JSON.stringify(build);
+        if (holding.built?.key !== buildKey) {
+          const changed = await engine.describe();
+          if (stale()) return;
+          holding.built = { key: buildKey, network: changed };
+        }
+        network = holding.built.network;
+      } else {
+        await engine.unbuild();
+        if (stale()) return;
       }
       const fleet = await engine.simulate({ planner, events: true });
       if (stale()) return;
+      if (!build) holding.before.set(planner, (before = fleet));
       const replay = new Replay(network, fleet.events ?? []);
       setState((old) => ({
-        network, fleet, replay, busy: false, error: null,
+        network, original, built: build, fleet, before, replay, usualStation, busy: false, error: null,
         comparison: old.network === network ? old.comparison : null,
       }));
       const comparison = await engine.compare();
@@ -72,7 +116,7 @@ export function useSimulation({ dataset, planner, assumptions }: Question): Simu
     answer().catch((error: Error) => {
       if (!stale()) setState((old) => ({ ...old, busy: false, error: error.message }));
     });
-  }, [dataset, planner, valueOfTimePerHour, speedKmh, stopOverheadHours]);
+  }, [dataset, planner, valueOfTimePerHour, speedKmh, stopOverheadHours, build]);
 
   return state;
 }

@@ -25,6 +25,8 @@ export class EngineClient {
   planners() { return this.#call('planners'); }
   load(dataset) { return this.#call('load', dataset); }
   configure(config) { return this.#call('configure', config); }
+  build(options) { return this.#call('build', options); }
+  unbuild() { return this.#call('unbuild'); }
   describe() { return this.#call('describe'); }
   simulate(options) { return this.#call('simulate', options); }
   compare() { return this.#call('compare'); }

@@ -14,6 +14,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <utility>
 
 #include "evnet/json.hpp"
 #include "evnet/scenario.hpp"
@@ -49,6 +50,7 @@ public:
         return guarded([&] {
             const DomainDefaults defaults = defaultsFor(parseDomainName(domain));
             scenario_ = parseScenario(name, nodes, edges, demands, domain, defaults.config);
+            unbuilt_ = scenario_->network;
             return json::write(defaults);
         });
     }
@@ -62,6 +64,21 @@ public:
             config.stopOverheadHours = c.stopOverheadHours;
             config.maxStepsPerVehicle = whole(c.maxStepsPerVehicle, "the step limit");
             reconfigure(loaded(), config);
+            return std::string("null");
+        });
+    }
+    /// Build one station on the network as it was loaded, undoing any built before it.
+    std::string build(double node, const NewStation& s) {
+        return guarded([&] {
+            Scenario next = asLoaded();
+            buildStation(next, whole(node, "the place to build"), toStation(s));
+            scenario_ = std::move(next);
+            return std::string("null");
+        });
+    }
+    std::string unbuild() {
+        return guarded([&] {
+            scenario_ = asLoaded();
             return std::string("null");
         });
     }
@@ -92,10 +109,7 @@ public:
     }
     std::string site(const std::string& planner, const NewStation& s, double top) {
         return guarded([&] {
-            Station prototype;
-            prototype.pricePerUnit = s.pricePerUnit;
-            prototype.servers = whole(s.servers, "the number of chargers");
-            prototype.ratePerHour = s.ratePerHour;
+            const Station prototype = toStation(s);
             const int keep = whole(top, "the number of sites to return");
             require(keep >= 0, "the number of sites to return must be zero or more");
             return json::write(loaded(), rankSites(loaded(), planner, prototype, static_cast<std::size_t>(keep)));
@@ -111,12 +125,23 @@ private:
             return "{\"ok\":false,\"error\":" + json::quote(e.what()) + "}";
         }
     }
+    static Station toStation(const NewStation& s) {
+        return Station{s.pricePerUnit, whole(s.servers, "the number of chargers"), s.ratePerHour};
+    }
+    /// The scenario with nothing built, under the current assumptions.
+    Scenario asLoaded() {
+        Scenario out = loaded();
+        out.network = *unbuilt_;
+        reconfigure(out, out.config);  // the assumptions may have changed since loading
+        return out;
+    }
     Scenario& loaded() {
         if (!scenario_) throw std::logic_error("no dataset is loaded");
         return *scenario_;
     }
 
     std::optional<Scenario> scenario_;
+    std::optional<Network> unbuilt_;  ///< the roads and stations as loaded
 };
 
 std::string planners() {
@@ -149,6 +174,8 @@ EMSCRIPTEN_BINDINGS(evnet) {
         .constructor<>()
         .function("load", &Engine::load)
         .function("configure", &Engine::configure)
+        .function("build", &Engine::build)
+        .function("unbuild", &Engine::unbuild)
         .function("describe", &Engine::describe)
         .function("simulate", &Engine::simulate)
         .function("compare", &Engine::compare)
