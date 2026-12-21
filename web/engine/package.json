@@ -1,0 +1,9 @@
+{
+  "name": "evnet-engine",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./client.js",
+    "./engine": "./engine.js"
+  }
+}

@@ -87,6 +87,45 @@ TEST_CASE("an impossible config is refused before anything runs", "[scenario]") 
     CHECK_THROWS_AS(runFleet(hume(), "farthest", backwards), std::invalid_argument);
 }
 
+TEST_CASE("each domain brings its own defaults", "[scenario]") {
+    const DomainDefaults ev = defaultsFor("ev");
+    CHECK(ev.vehicle.level == ev.vehicle.capacity * 0.2);
+    CHECK(ev.station.pricePerUnit > 0.0);
+    const DomainDefaults truck = defaultsFor("truck");
+    CHECK(truck.vehicle.level == truck.vehicle.capacity);
+    CHECK(truck.vehicle.consumption == 1.0);
+    CHECK(truck.station.pricePerUnit == 0.0);
+    CHECK(truck.config.reserveFraction == 0.0);
+    CHECK_THROWS_AS(defaultsFor("boat"), std::invalid_argument);
+}
+
+TEST_CASE("reconfiguring is the same as loading with that config", "[scenario]") {
+    SimulatorConfig other;
+    other.speedKmh = 95.0;
+    other.valueOfTimePerHour = 37.5;
+    // Trucks, because their resource is time: a stale speed would show.
+    Scenario changed = loadScenario(kTrucks, kTrucks + "/demands.csv", {});
+    reconfigure(changed, other);
+    const Scenario fresh = loadScenario(kTrucks, kTrucks + "/demands.csv", other);
+    const std::string expected = json::write(fresh, runFleet(fresh, "optimal"));
+    CHECK(json::write(changed, runFleet(changed, "optimal")) == expected);
+
+    SimulatorConfig impossible;
+    impossible.speedKmh = 0.0;
+    CHECK_THROWS_AS(reconfigure(changed, impossible), std::invalid_argument);
+    CHECK(json::write(changed, runFleet(changed, "optimal")) == expected);
+}
+
+TEST_CASE("questions about places or stations that cannot exist are refused", "[scenario]") {
+    const Scenario scenario = hume();
+    Demand demand = defaultsFor("ev").vehicle;
+    demand.origin = 0;
+    demand.destination = 999;
+    CHECK_THROWS_AS(planRoute(scenario, demand, "optimal"), std::invalid_argument);
+    CHECK_THROWS_AS(rankSites(scenario, "farthest", Station{0.5, 0, 50.0}), std::invalid_argument);
+    CHECK_THROWS_AS(rankSites(scenario, "farthest", Station{0.5, 1, 0.0}), std::invalid_argument);
+}
+
 TEST_CASE("comparing planners is running each of them", "[scenario]") {
     const Scenario scenario = hume();
     const Comparison comparison = comparePlanners(scenario);

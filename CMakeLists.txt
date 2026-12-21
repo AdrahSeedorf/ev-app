@@ -20,6 +20,13 @@ if(NOT MSVC)
     add_compile_options(-ffp-contract=off)
 endif()
 
+# The browser build: `emcmake cmake --preset web`. It makes one thing, the engine as
+# a JavaScript module; the CLI and the tests are native programs.
+if(EMSCRIPTEN)
+    add_compile_options(-fwasm-exceptions)
+    add_link_options(-fwasm-exceptions)
+endif()
+
 option(EVNET_WERROR "Treat warnings as errors" OFF)
 
 # Emit compile_commands.json unconditionally: clangd, VS Code's C++ extension and
@@ -61,6 +68,24 @@ else()
     if(EVNET_WERROR)
         target_compile_options(evnet_core PRIVATE -Werror)
     endif()
+endif()
+
+if(EMSCRIPTEN)
+    add_executable(evnet_web src/wasm.cpp)
+    target_link_libraries(evnet_web PRIVATE evnet_core)
+    target_link_options(evnet_web PRIVATE
+            -lembind
+            -sMODULARIZE=1 -sEXPORT_ES6=1
+            -sENVIRONMENT=web,worker,node  # node for the parity check
+            -sALLOW_MEMORY_GROWTH=1
+            -sSTACK_SIZE=1MB               # the default is 64 KB
+            -sFILESYSTEM=0                 # datasets arrive as text
+            -sDYNAMIC_EXECUTION=0)         # no eval, so a strict CSP can serve it
+    set_target_properties(evnet_web PROPERTIES
+            OUTPUT_NAME evnet
+            SUFFIX .mjs
+            RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/web/engine/dist)
+    return()
 endif()
 
 add_executable(evnet src/main.cpp)

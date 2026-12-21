@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Browser engine demo</title>
+<!-- Not the app: the smallest page that proves the engine runs in a browser. Serve the
+     repository root and open /web/engine/demo.html. -->
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 52rem; margin: 2rem auto; padding: 0 1rem; }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  caption { text-align: left; padding-bottom: .5rem; }
+  th, td { padding: .4rem .75rem; text-align: right; border-bottom: 1px solid #8884; white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; }
+  select, button { font: inherit; padding: .3rem .6rem; }
+</style>
+<h1>Browser engine demo</h1>
+<p>Runs every planner over a dataset, on this device, in a background worker.</p>
+<form id="form">
+  <label>Dataset
+    <select id="dataset">
+      <option value="hume">Hume corridor</option>
+      <option value="sydney">Sydney (estimated)</option>
+      <option value="sydney-real">Sydney (OpenStreetMap)</option>
+      <option value="hume-trucks">Hume rest areas (trucks)</option>
+    </select>
+  </label>
+  <button>Compare planners</button>
+</form>
+<p id="status" role="status"></p>
+<div class="scroll" tabindex="0" role="region" aria-label="Results"><table id="results"></table></div>
+<script type="module">
+  import { EngineClient, fetchDataset } from './client.js';
+
+  const $ = (id) => document.getElementById(id);
+  const engine = new EngineClient();
+  const columns = [
+    ['Planner', (r) => r.planner],
+    ['Completed', (r) => r.summary.completed],
+    ['Mean cost', (r) => `$${r.summary.meanMoneyCost.toFixed(2)}`],
+    ['Cost incl. time', (r) => `$${r.summary.meanGeneralisedCost.toFixed(2)}`],
+    ['Mean wait', (r) => `${(r.summary.meanWaitHours * 60).toFixed(1)} min`],
+    ['Stops', (r) => r.summary.meanStops.toFixed(2)],
+  ];
+
+  $('form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const button = event.target.querySelector('button');
+    const set = $('dataset').value;
+    button.disabled = true;
+    $('status').textContent = 'Running…';
+    try {
+      await engine.load(await fetchDataset(new URL(`../../data/${set}`, import.meta.url), set));
+      const started = performance.now();
+      const { planners, scenario } = await engine.compare();
+      const took = Math.round(performance.now() - started);
+
+      const table = $('results');
+      table.replaceChildren();
+      table.createCaption().textContent = 'Averages over completed trips';
+      const head = table.createTHead().insertRow();
+      for (const [title] of columns) {
+        const cell = document.createElement('th');
+        cell.scope = 'col';
+        cell.textContent = title;
+        head.append(cell);
+      }
+      const body = table.createTBody();
+      for (const run of planners) {
+        const row = body.insertRow();
+        for (const [, value] of columns) row.insertCell().textContent = run.summary.completed ? value(run) : '–';
+        row.cells[0].textContent = run.planner;
+      }
+      $('status').textContent = `${scenario.vehicles} vehicles, ${planners.length} planners, ${took} ms`;
+    } catch (error) {
+      $('status').textContent = `Could not run: ${error.message}`;
+    } finally {
+      button.disabled = false;
+    }
+  });
+</script>
+</html>

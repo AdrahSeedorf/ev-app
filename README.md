@@ -512,7 +512,7 @@ network access; later builds do not.
 ```bash
 cmake --preset debug          # or: release
 cmake --build --preset debug --parallel
-ctest --preset debug          # 135 tests
+ctest --preset debug          # 138 tests
 ./build/debug/evnet compare --network data/hume --demands data/hume/demands.csv
 ```
 
@@ -700,8 +700,9 @@ candidate placement — adding a charger does not move any roads.
 
 **One way in.** [`scenario.hpp`](include/evnet/scenario.hpp) holds the whole public
 interface: a `Scenario` is everything a run depends on, and five functions answer it with
-plain values. The CLI is one caller; a browser build would be another, and can load a
-dataset from memory rather than from files. Each command used to wire up its own router,
+plain values. The CLI is one caller. The [browser build](web/engine/README.md) is another:
+the same code as WebAssembly, loading datasets from memory rather than from files, and
+checked in CI to give identical answers. Each command used to wire up its own router,
 planner and simulator, which is how two of them came to disagree about stop overhead.
 
 **One event type in the simulator.** A vehicle wanting to charge takes the charger

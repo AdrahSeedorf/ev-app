@@ -43,6 +43,16 @@ std::string parseDomainName(const std::string& manifest);
 /// The same, read from `<networkDir>/domain.txt`, which need not exist.
 std::string readDomainName(const std::string& networkDir);
 
+/// What to assume when nobody says otherwise. A truck driver starts with a full
+/// day's legal hours, and rest areas do not charge.
+struct DomainDefaults {
+    SimulatorConfig config;
+    Demand vehicle;   ///< for planRoute: everything but where it is going
+    Station station;  ///< for rankSites
+};
+/// Throws std::invalid_argument on an unknown domain.
+DomainDefaults defaultsFor(const std::string& domain);
+
 /// Load a dataset directory. `demandsPath` may be empty, for questions that need
 /// no fleet. Throws std::runtime_error on malformed data, std::invalid_argument on
 /// an impossible config.
@@ -54,6 +64,11 @@ Scenario loadScenario(const std::string& networkDir, const std::string& demandsP
 Scenario parseScenario(const std::string& name, const std::string& nodesCsv, const std::string& edgesCsv,
                        const std::string& demandsCsv, const std::string& domainManifest,
                        const SimulatorConfig& config);
+
+/// Change a scenario's assumptions, leaving its data alone. Use this rather than
+/// assigning `config`: a domain whose resource is time has to be told the speed. On
+/// an impossible config it throws and the scenario is left as it was.
+void reconfigure(Scenario& scenario, const SimulatorConfig& config);
 
 /// What one station did over a run.
 struct StationLoad {
@@ -115,7 +130,7 @@ struct RoutePlan {
 };
 
 /// Plan one vehicle's journey on an otherwise empty network. The scenario's own
-/// demands are ignored.
+/// demands are ignored. Throws std::invalid_argument if either end is not a node.
 RoutePlan planRoute(const Scenario& scenario, const Demand& demand, const std::string& planner);
 
 struct SitingStudy {
