@@ -64,6 +64,7 @@ struct Options {
     Hours sampleInterval = 0.25;
     std::string timeSeriesPath;
     std::string tripsPath;
+    bool events{false};
     std::string format = "table";
 };
 
@@ -98,6 +99,8 @@ Options:
   --interval <hours>    Time-series sampling step  [0.25]
   --timeseries <file>   Write per-station occupancy over time as CSV
   --trips <file>        Write per-trip records as CSV
+  --events              Include every departure, arrival, wait and service, in time
+                        order (simulate --format json; route has them already)
   --format <kind>       table | csv | json  [table]
                           csv  -- compare only; read by the Python analysis layer
                           json -- every command, events engine only; the format is
@@ -177,6 +180,7 @@ Options parse(int argc, char** argv) {
             else if (arg == "--interval") options.sampleInterval = number(next(i, arg.c_str()), arg.c_str());
             else if (arg == "--timeseries") options.timeSeriesPath = next(i, "--timeseries");
             else if (arg == "--trips") options.tripsPath = next(i, "--trips");
+            else if (arg == "--events") options.events = true;
             else if (arg == "--format") options.format = next(i, "--format");
             else if (arg == "--from") options.from = next(i, "--from");
             else if (arg == "--to") options.to = next(i, "--to");
@@ -211,6 +215,9 @@ Options parse(int argc, char** argv) {
     if ((!options.timeSeriesPath.empty() || !options.tripsPath.empty()) &&
         (options.command != "simulate" || options.engine != "events")) {
         fail("--timeseries and --trips only apply to simulate with the events engine");
+    }
+    if (options.events && (options.command != "simulate" || options.format != "json")) {
+        fail("--events only applies to simulate --format json");
     }
     return options;
 }
@@ -680,6 +687,7 @@ int cmdSimulateEvents(const Options& options) {
     const Network& network = scenario.network;
     RunOptions runOptions;
     runOptions.horizon = options.horizon;
+    runOptions.recordEvents = options.events;
     if (!options.timeSeriesPath.empty()) runOptions.sampleInterval = options.sampleInterval;
     const FleetRun run = runFleet(scenario, options.policy, runOptions);
     const TimedSummary& summary = run.summary;

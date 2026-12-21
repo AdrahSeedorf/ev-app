@@ -167,6 +167,38 @@ void trip(Writer& w, const TimedTrip& t, Dollars valueOfTime) {
     w.close(']').close('}');
 }
 
+const char* kindName(TripEvent::Kind kind) {
+    switch (kind) {
+        case TripEvent::Kind::Released: return "released";
+        case TripEvent::Kind::Departed: return "departed";
+        case TripEvent::Kind::Arrived: return "arrived";
+        case TripEvent::Kind::TurnedAway: return "turnedAway";
+        case TripEvent::Kind::Queued: return "queued";
+        case TripEvent::Kind::ServiceStarted: return "serviceStarted";
+        case TripEvent::Kind::ServiceEnded: return "serviceEnded";
+        case TripEvent::Kind::Completed: return "completed";
+        case TripEvent::Kind::Failed: return "failed";
+    }
+    return "unknown";
+}
+
+void events(Writer& w, const std::vector<TripEvent>& log) {
+    w.key("events").open('[');
+    for (const TripEvent& e : log) {
+        w.open('{').field("hour", e.hour).field("type", kindName(e.kind)).field("demandId", e.demandId);
+        if (e.node == kNoNode) w.key("node").null();
+        else w.field("node", e.node);
+        w.field("level", e.level);
+        if (e.kind == TripEvent::Kind::Departed) {
+            w.field("arrivalHour", e.arrivalHour);
+            w.list("path", e.path);
+            w.list("pathKm", e.pathKm);
+        }
+        w.close('}');
+    }
+    w.close(']');
+}
+
 }  // namespace
 
 std::string quote(const std::string& text) {
@@ -255,6 +287,7 @@ std::string write(const Scenario& scenario, const FleetRun& run) {
     w.key("trips").open('[');
     for (const TimedTrip& t : run.trips) trip(w, t, scenario.config.valueOfTimePerHour);
     w.close(']');
+    if (!run.events.empty()) events(w, run.events);
     return end(w);
 }
 
@@ -293,6 +326,7 @@ std::string write(const Scenario& scenario, const RoutePlan& plan) {
     w.key("trip");
     if (plan.trip) trip(w, *plan.trip, scenario.config.valueOfTimePerHour);
     else w.null();
+    events(w, plan.events);
     return end(w);
 }
 

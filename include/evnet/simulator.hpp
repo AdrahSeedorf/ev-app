@@ -54,6 +54,34 @@ struct TimedTrip {
     }
 };
 
+/// One thing that happened to one vehicle. A run's events, in order, are enough to
+/// replay it: where every vehicle is, how full it is, and who is queueing where, at
+/// any instant.
+struct TripEvent {
+    enum class Kind {
+        Released,        ///< the trip begins
+        Departed,        ///< sets off; `path` says which way and `arrivalHour` when it gets there
+        Arrived,         ///< the end of that leg
+        TurnedAway,      ///< refused by a full station it had driven to
+        Queued,          ///< waiting for a server; absent when there was no wait
+        ServiceStarted,  ///< plugged in, or parked
+        ServiceEnded,
+        Completed,       ///< always last, as is Failed
+        Failed,          ///< given up; the trip's `failure` says why
+    };
+
+    Kind kind{Kind::Released};
+    Hours hour{0.0};
+    int demandId{0};
+    NodeId node{kNoNode};  ///< where it happened; kNoNode if the demand named no real node
+    Resource level{0.0};   ///< what the vehicle holds just after
+
+    // Departed only.
+    std::vector<NodeId> path;  ///< every node on the way, both ends included
+    std::vector<Km> pathKm;    ///< distance covered on reaching each; the first is 0
+    Hours arrivalHour{0.0};
+};
+
 /// Fleet outcome under the event-driven engine.
 struct TimedSummary {
     std::string planner;
@@ -135,9 +163,14 @@ public:
     Simulator(const Network& network, const Router& router, SimulatorConfig config = {});
 
     /// Mutates `runtime`, which afterwards holds every measured service record.
+    ///
+    /// `events`, if given, is filled with everything that happened, in time order.
+    /// Within one instant the order is still one that could have happened: a server
+    /// is given up before the next vehicle takes it. Recording changes no result.
     std::vector<TimedTrip> run(const std::vector<Demand>& demands,
                                const Planner& planner,
-                               StationRuntime& runtime) const;
+                               StationRuntime& runtime,
+                               std::vector<TripEvent>* events = nullptr) const;
 
     TimedSummary summarise(const std::vector<TimedTrip>& trips,
                            const StationRuntime& runtime,

@@ -109,6 +109,7 @@ python3 tools/saturation_sweep.py                                     # where co
 Add `--format csv` to `compare` for machine-readable output, which is how the
 analysis in `tools/` drives the engine. `--format json` works on every command
 (events engine only) and gives the whole answer, down to each vehicle's stops;
+add `--events` to `simulate` for a log that can replay the run.
 [docs/json-output.md](docs/json-output.md) describes it.
 
 ### Planners
@@ -511,7 +512,7 @@ network access; later builds do not.
 ```bash
 cmake --preset debug          # or: release
 cmake --build --preset debug --parallel
-ctest --preset debug          # 131 tests
+ctest --preset debug          # 135 tests
 ./build/debug/evnet compare --network data/hume --demands data/hume/demands.csv
 ```
 

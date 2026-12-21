@@ -63,7 +63,7 @@ FleetRun run(const Scenario& scenario, const Router& router, const std::vector<D
 
     FleetRun out;
     out.planner = planner->name();
-    out.trips = simulator.run(demands, *planner, runtime);
+    out.trips = simulator.run(demands, *planner, runtime, options.recordEvents ? &out.events : nullptr);
     out.summary = simulator.summarise(out.trips, runtime, out.planner);
     out.horizon = options.horizon > 0.0 ? options.horizon : out.summary.makespan;
     out.stations = stationLoads(scenario.network, runtime, out.horizon);
@@ -140,9 +140,12 @@ RoutePlan planRoute(const Scenario& scenario, const Demand& demand, const std::s
     if (!plan.reachable()) return plan;
     plan.shortestKm = router.distance(demand.origin, demand.destination);
 
-    FleetRun alone = run(scenario, router, {demand}, planner, {});
+    RunOptions options;
+    options.recordEvents = true;
+    FleetRun alone = run(scenario, router, {demand}, planner, options);
     plan.planner = alone.planner;
     plan.trip = std::move(alone.trips.front());
+    plan.events = std::move(alone.events);
     return plan;
 }
 

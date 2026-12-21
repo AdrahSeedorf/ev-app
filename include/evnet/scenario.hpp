@@ -69,6 +69,7 @@ struct StationLoad {
 struct RunOptions {
     Hours horizon{0.0};         ///< reporting window; 0 means until the last trip finishes
     Hours sampleInterval{0.0};  ///< occupancy sampling step; 0 means do not sample
+    bool recordEvents{false};   ///< keep the full event log; large for a large fleet
 };
 
 struct FleetRun {
@@ -78,6 +79,7 @@ struct FleetRun {
     std::vector<TimedTrip> trips;       ///< in demand order
     std::vector<StationLoad> stations;  ///< every station, used or not, by node id
     std::vector<TimeSeriesSample> timeSeries;
+    std::vector<TripEvent> events;  ///< in time order; empty unless asked for
 };
 
 /// Run the whole fleet under one planner.
@@ -107,6 +109,7 @@ struct RoutePlan {
     std::vector<NodeId> path;       ///< shortest route by distance; empty if unreachable
     Km shortestKm{0.0};             ///< meaningful only when `path` is not empty
     std::optional<TimedTrip> trip;  ///< the charging plan; absent if unreachable
+    std::vector<TripEvent> events;  ///< the same journey, step by step
 
     bool reachable() const { return !path.empty(); }
 };

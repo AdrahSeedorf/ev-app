@@ -55,6 +55,7 @@ keep in hand at the destination),
 - `stations[]`: every station, used or not: `node`, `servers`, `served`, `peakWaiting`,
   `meanWaitHours`, `maxWaitHours`, `utilisation` (0 to 1).
 - `trips[]`: in demand order: see below.
+- `events[]`: the event log, present only with `--events`: see below.
 
 ### Summary
 
@@ -76,6 +77,31 @@ between planners that completed different numbers; see `ranked` below.
 - `stops[]`: `node`, `arrivalHour`, `waitHours`, `serviceHours` (including the per-stop
   overhead), `amount`, `levelAfter`, `cost`. Service starts at `arrivalHour + waitHours`.
 
+### Event log
+
+`simulate --format json --events` adds everything that happened, in time order. It is
+enough on its own to replay the run. Every event has `hour`, `type`, `demandId`, `node`
+and `level` (what the vehicle holds just after). Times are not rounded.
+
+| `type` | meaning |
+|---|---|
+| `released` | the trip begins; always a vehicle's first event |
+| `departed` | sets off from `node`; also has `arrivalHour`, `path[]` and `pathKm[]` |
+| `arrived` | reaches the end of that leg |
+| `turnedAway` | refused by a full station it drove to |
+| `queued` | starts waiting; left out if there was no wait |
+| `serviceStarted`, `serviceEnded` | takes and gives up a charger or parking bay |
+| `completed`, `failed` | always a vehicle's last event; for `failed`, the trip's `failure` says why |
+
+To draw a moving vehicle: `path` lists every node on the leg and `pathKm` the distance
+covered on reaching each, starting at 0. Speed is constant, so at hour `t` it has covered
+`pathKm`'s last value × (`t` − `hour`) / (`arrivalHour` − `hour`), and its level falls in
+a straight line too.
+
+To count vehicles at a station, apply events in the order given. When several share an
+hour, a charger is always given up before the next vehicle takes it. `node` is `null`
+only if the demand named a place that does not exist.
+
 ## `compare` → `comparison`
 
 - `planners[]`: `planner` and `summary` for each.
@@ -91,6 +117,7 @@ Per-trip detail is left out to keep this small; run `simulate` for the planner y
 - `reachable`; `path[]`, the shortest road route as node ids; `shortestKm`.
 - `trip`: as above, or `null` when unreachable. It may travel further than `shortestKm`
   if a charger is off the direct route.
+- `events[]`: the same journey as an event log, always included; empty when unreachable.
 
 Exits 1 if the journey cannot be completed. The document is still printed.
 
