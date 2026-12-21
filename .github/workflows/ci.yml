@@ -27,7 +27,7 @@ jobs:
 
   # The same engine compiled for the browser has to give the same answers.
   browser:
-    name: browser engine
+    name: browser engine and app
     runs-on: ubuntu-latest
     env:
       EMSDK_VERSION: 7.0.5
@@ -52,6 +52,14 @@ jobs:
           cmake --build --preset web --parallel
       - name: Compare them on every dataset
         run: node web/engine/check.mjs
+      - name: Install the app's packages
+        working-directory: web/app
+        run: npm ci
+      - name: Test and build the app
+        working-directory: web/app
+        run: |
+          npm test
+          npm run build
 
   build-and-test:
     name: ${{ matrix.os }} / ${{ matrix.build_type }}

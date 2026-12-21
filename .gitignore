@@ -51,3 +51,7 @@ docs/*.html
 
 # The compiled browser engine: built from src/ by the `web` preset.
 web/engine/dist/
+
+# The map app: installed packages and its built output.
+node_modules/
+web/app/dist/

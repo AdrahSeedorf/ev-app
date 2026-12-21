@@ -742,6 +742,12 @@ the clock measures 0.12h. This faithfully reproduces the corridor project's
 semantics, which is what makes the policy comparison against it meaningful, but
 it is the first thing stage 2 replaces, with a discrete-event clock where
 vehicles occupy a charger for a duration and then release it.
+## The map app
+
+[`web/app`](web/app/README.md) plays a simulated day back on a map: vehicles drive, queue
+and charge, and switching planner shows the same moment under another one. The engine runs
+in the browser, so it needs no server.
+
 ## Roadmap
 
 - [x] **Stage 1 — merge.** One graph model, one demand type, one objective, four
