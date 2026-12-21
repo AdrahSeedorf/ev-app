@@ -36,28 +36,50 @@ struct Runner {
 }  // namespace
 
 Simulator::Simulator(const Network& network, const Router& router, SimulatorConfig config)
-    : network_(&network), router_(&router), config_(config) {}
+    : network_(&network), router_(&router), config_(config) {
+    config_.validate();
+}
 
 std::vector<TimedTrip> Simulator::run(const std::vector<Demand>& demands,
                                       const Planner& planner,
-                                      StationRuntime& runtime) const {
+                                      StationRuntime& runtime,
+                                      std::vector<TripEvent>* events) const {
+    using Kind = TripEvent::Kind;
     const FeasibilityConfig feasibility = config_.feasibility();
+
+    if (events != nullptr) events->clear();
+    const auto log = [&](Kind kind, Hours hour, const Runner& runner) {
+        if (events == nullptr) return;
+        TripEvent event;
+        event.kind = kind;
+        event.hour = hour;
+        event.demandId = runner.trip.demandId;
+        event.node = network_->contains(runner.at) ? runner.at : kNoNode;
+        event.level = runner.level;
+        events->push_back(std::move(event));
+    };
+    const auto fail = [&](Runner& runner, Hours hour, std::string why) {
+        runner.done = true;
+        runner.trip.failure = std::move(why);
+        log(Kind::Failed, hour, runner);
+    };
 
     std::vector<Runner> runners(demands.size());
     std::priority_queue<Event, std::vector<Event>, std::greater<Event>> schedule;
 
     for (std::size_t i = 0; i < demands.size(); ++i) {
         const Demand& demand = demands[i];
+        demand.validate();
         Runner& runner = runners[i];
         runner.at = demand.origin;
         runner.level = demand.level;
         runner.trip.demandId = demand.id;
         runner.trip.releaseTime = demand.releaseHour;
         runner.trip.finishTime = demand.releaseHour;
+        log(Kind::Released, demand.releaseHour, runner);
 
         if (!network_->contains(demand.origin) || !network_->contains(demand.destination)) {
-            runner.done = true;
-            runner.trip.failure = "origin or destination is not a node in this network";
+            fail(runner, demand.releaseHour, "origin or destination is not a node in this network");
             continue;
         }
         schedule.push(Event{demand.releaseHour, i});
@@ -72,9 +94,9 @@ std::vector<TimedTrip> Simulator::run(const std::vector<Demand>& demands,
         const Demand& demand = demands[event.index];
 
         if (++runner.steps > config_.maxStepsPerVehicle) {
-            runner.done = true;
-            runner.trip.failure = "exceeded " + std::to_string(config_.maxStepsPerVehicle) +
-                                  " steps without reaching the destination";
+            fail(runner, event.time,
+                 "exceeded " + std::to_string(config_.maxStepsPerVehicle) +
+                     " steps without reaching the destination");
             continue;
         }
 
@@ -87,44 +109,103 @@ std::vector<TimedTrip> Simulator::run(const std::vector<Demand>& demands,
         agent.consumption = demand.consumption;
         agent.now = event.time;
 
-        // Arrived where we were heading, and it filled up on the way. The planner
-        // below will see the refusal and route elsewhere; this only records it.
-        if (runner.headingFor != kNoNode && runner.at == runner.headingFor &&
-            runtime.expectedWait(runner.at, event.time) == kNoAdmission) {
+        // Arrived where we were heading, and it filled up on the way. Whatever
+        // decides next will see the refusal and route elsewhere; this only records it.
+        const bool arrived = runner.headingFor != kNoNode && runner.at == runner.headingFor;
+        const bool refused = arrived && runtime.expectedWait(runner.at, event.time) == kNoAdmission;
+        if (refused) {
             ++runner.trip.turnedAway;
+            log(Kind::TurnedAway, event.time, runner);
         }
         runner.headingFor = kNoNode;
 
-        // A top-up mission is a single round trip with one decision, so it is
-        // resolved in one step rather than driven through the arrival loop.
-        if (demand.isTopUp()) {
-            const auto candidates = buildTopUpCandidates(*network_, *router_, runtime, agent,
-                                                         demand.requiredAmount, feasibility);
-            const Candidate* chosen =
-                candidates.empty() ? nullptr : planner.scoringPolicy().choose(candidates);
-            if (chosen == nullptr) {
-                runner.done = true;
-                runner.trip.failure = "no reachable charging station can serve a " +
-                                      std::to_string(static_cast<int>(demand.requiredAmount)) +
-                                      " kWh top-up from " + network_->node(runner.at).name;
-                continue;
+        // Charge here, now, and return when the agent is free again. The station, not
+        // the planner, decides what is delivered: ask the domain what this request
+        // actually leaves the agent with. Where it grants the request as made, the
+        // requested amount is used unchanged, so no rounding is introduced by asking
+        // -- unless the battery had no room for all of it, in which case only what
+        // fitted was delivered, and only that is billed.
+        const auto serve = [&](Resource amount) {
+            const Resource requested = std::min(demand.capacity, runner.level + amount);
+            const bool fits = runner.level + amount <= demand.capacity;
+            const Resource after =
+                network_->domain().levelAfterService(runner.level, requested, demand.capacity);
+            const Resource delivered = after == requested && fits ? amount : after - runner.level;
+
+            const ServiceRecord record = runtime.admit(runner.at, demand.id, event.time, delivered);
+            const Dollars cost = delivered * network_->node(runner.at).station->pricePerUnit;
+            if (record.wait() > 0.0) log(Kind::Queued, record.arrival, runner);
+            log(Kind::ServiceStarted, record.start, runner);
+            runner.level = after;
+            log(Kind::ServiceEnded, record.finish, runner);
+            runner.trip.stops.push_back(
+                Stop{runner.at, delivered, cost, record.wait(), record.service(), after,
+                     record.arrival});
+            runner.trip.energyCost += cost;
+            runner.trip.waitHours += record.wait();
+            runner.trip.serviceHours += record.service();
+            return record.finish;
+        };
+        /// Moves the agent to `to`, `leg` km away, and returns when it gets there.
+        const auto drive = [&](NodeId to, Km leg, Hours departure) {
+            const Hours travel = drivingTime(leg, config_.speedKmh);
+            const Hours arrival = departure + travel;
+            const bool moves = to != runner.at;
+            if (moves && events != nullptr) {
+                log(Kind::Departed, departure, runner);
+                TripEvent& departed = events->back();
+                departed.arrivalHour = arrival;
+                departed.path = router_->path(runner.at, to);
+                for (const NodeId via : departed.path) {
+                    departed.pathKm.push_back(router_->distance(runner.at, via));
+                }
             }
-
-            const Hours outboundTime = drivingTime(chosen->detourKm, config_.speedKmh);
-            const ServiceRecord record = runtime.admit(chosen->node, demand.id,
-                                                       event.time + outboundTime, chosen->amount);
-
-            runner.trip.stops.push_back(Stop{chosen->node, chosen->amount, chosen->energyCost,
-                                             record.wait(), record.service(), chosen->levelAfter});
-            runner.trip.distanceKm = 2.0 * chosen->detourKm;
-            runner.trip.travelCost = chosen->travelCost;
-            runner.trip.energyCost = chosen->energyCost;
-            runner.trip.waitHours = record.wait();
-            runner.trip.serviceHours = record.service();
-            runner.trip.drivingHours = 2.0 * outboundTime;
-            runner.trip.finishTime = record.finish + outboundTime;  // and home again
+            runner.at = to;
+            runner.level -= network_->domain().resourceForDistance(leg, demand.consumption);
+            runner.trip.distanceKm += leg;
+            runner.trip.drivingHours += travel;
+            runner.trip.travelCost = runner.trip.distanceKm * config_.travelCostPerKm;
+            if (moves) log(Kind::Arrived, arrival, runner);
+            return arrival;
+        };
+        const auto finish = [&](Hours hour) {
+            runner.trip.finishTime = hour;
+            runner.trip.levelAtFinish = runner.level;
             runner.trip.completed = true;
             runner.done = true;
+            log(Kind::Completed, hour, runner);
+        };
+
+        // A top-up mission is one decision -- where to charge -- and then two events:
+        // reaching the station, and being served. They have to be separate events. It
+        // was once resolved in a single step, reserving the charger at departure, so a
+        // car two hours away could hold up one standing next to it.
+        if (demand.isTopUp()) {
+            if (!arrived || refused) {
+                const auto candidates = buildTopUpCandidates(*network_, *router_, runtime, agent,
+                                                             demand.requiredAmount, feasibility);
+                const Candidate* chosen =
+                    candidates.empty() ? nullptr : planner.scoringPolicy().choose(candidates);
+                if (chosen == nullptr) {
+                    fail(runner, event.time,
+                         "no reachable charging station can serve a " +
+                             std::to_string(static_cast<int>(demand.requiredAmount)) +
+                             " kWh top-up from " + network_->node(runner.at).name);
+                    continue;
+                }
+                if (chosen->node != runner.at) {
+                    const Hours arrival = drive(chosen->node, chosen->detourKm, event.time);
+                    runner.headingFor = runner.at;
+                    schedule.push(Event{arrival, event.index});
+                    continue;
+                }
+            }
+
+            const Hours unplugged = serve(demand.requiredAmount);
+            runner.trip.shortfall =
+                topUpShortfall(demand.requiredAmount, runner.trip.stops.back().amount);
+            // and home again
+            finish(drive(demand.destination, router_->distance(runner.at, demand.destination), unplugged));
             continue;
         }
 
@@ -132,75 +213,49 @@ std::vector<TimedTrip> Simulator::run(const std::vector<Demand>& demands,
 
         switch (action.kind) {
             case Action::Kind::DriveToDestination: {
-                const Km leg = router_->distance(runner.at, demand.destination);
-                const Hours travel = drivingTime(leg, config_.speedKmh);
-                runner.level -= network_->domain().resourceForDistance(leg, demand.consumption);
-                runner.trip.distanceKm += leg;
-                runner.trip.drivingHours += travel;
-                runner.trip.travelCost = runner.trip.distanceKm * config_.travelCostPerKm;
-                runner.trip.finishTime = event.time + travel;
-                runner.trip.levelAtFinish = runner.level;
-                runner.trip.completed = true;
-                runner.done = true;
+                finish(drive(demand.destination, router_->distance(runner.at, demand.destination),
+                             event.time));
                 break;
             }
 
             case Action::Kind::DriveToStation: {
                 const Km leg = router_->distance(runner.at, action.target);
                 if (leg == Router::kUnreachable) {
-                    runner.done = true;
-                    runner.trip.failure = "planner chose an unreachable station";
+                    fail(runner, event.time, "planner chose an unreachable station");
                     break;
                 }
-                const Hours travel = drivingTime(leg, config_.speedKmh);
-                runner.level -= network_->domain().resourceForDistance(leg, demand.consumption);
-                runner.trip.distanceKm += leg;
-                runner.trip.drivingHours += travel;
-                runner.at = action.target;
-                runner.headingFor = action.target;
+                const Hours arrival = drive(action.target, leg, event.time);
+                runner.headingFor = runner.at;
                 // Decide again on arrival: congestion may have moved on since.
-                schedule.push(Event{event.time + travel, event.index});
+                schedule.push(Event{arrival, event.index});
                 break;
             }
 
             case Action::Kind::ServiceHere: {
-                const Node& node = network_->node(runner.at);
-                if (!node.hasStation()) {
-                    runner.done = true;
-                    runner.trip.failure = "planner chose to charge where there is no station";
+                if (!network_->canServe(runner.at)) {
+                    fail(runner, event.time, "planner chose to charge where there is no working station");
                     break;
                 }
-                // The station, not the planner, decides what is delivered: ask the
-                // domain what this request actually leaves the agent with. Where it
-                // grants the request as made -- always, for an EV -- the planner's
-                // amount is used unchanged, so no rounding is introduced by asking.
-                const Resource requested = std::min(demand.capacity, runner.level + action.amount);
-                const Resource after =
-                    network_->domain().levelAfterService(runner.level, requested, demand.capacity);
-                const Resource delivered = after == requested ? action.amount : after - runner.level;
-
-                const ServiceRecord record = runtime.admit(runner.at, demand.id, event.time, delivered);
-
-                runner.level = after;
-                const Dollars cost = delivered * node.station->pricePerUnit;
-                runner.trip.stops.push_back(Stop{runner.at, delivered, cost, record.wait(),
-                                                 record.service(), after});
-                runner.trip.energyCost += cost;
-                runner.trip.waitHours += record.wait();
-                runner.trip.serviceHours += record.service();
                 // The agent is occupied until it unplugs.
-                schedule.push(Event{record.finish, event.index});
+                schedule.push(Event{serve(action.amount), event.index});
                 break;
             }
 
             case Action::Kind::Infeasible:
             default: {
-                runner.done = true;
-                runner.trip.failure = action.reason;
-                runner.trip.travelCost = runner.trip.distanceKm * config_.travelCostPerKm;
+                fail(runner, event.time, action.reason);
                 break;
             }
         }
+    }
+
+    // A departure logs its arrival, and a service its end, before the clock gets
+    // there. Stable, so that each vehicle's own events keep their order within an
+    // instant -- and so that a server's release, logged when its user was admitted,
+    // stays ahead of the next vehicle's start, which can only be logged later.
+    if (events != nullptr) {
+        std::stable_sort(events->begin(), events->end(),
+                         [](const TripEvent& a, const TripEvent& b) { return a.hour < b.hour; });
     }
 
     std::vector<TimedTrip> trips;
@@ -225,6 +280,7 @@ TimedSummary Simulator::summarise(const std::vector<TimedTrip>& trips,
             continue;
         }
         ++summary.completed;
+        if (trip.shortfall > 0.0) ++summary.underfilled;
         summary.meanMoneyCost += trip.moneyCost();
         summary.meanGeneralisedCost += trip.generalisedCost(config_.valueOfTimePerHour);
         summary.meanWaitHours += trip.waitHours;

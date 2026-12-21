@@ -351,7 +351,7 @@ TEST_CASE("the optimal planner may arrive at a charger below its reserve", "[pla
 
     auto optimal = makePlanner("optimal", network, router, config.valueOfTimePerHour,
                                config.feasibility());
-    StationRuntime runtime(network);
+    StationRuntime runtime(network, config.stopOverheadHours);
     const auto trips = simulator.run({demand}, *optimal, runtime);
 
     CHECK(trips[0].completed);
@@ -405,7 +405,7 @@ TEST_CASE("but it may not drive away from one still below its reserve", "[planne
 
     auto optimal = makePlanner("optimal", network, router, config.valueOfTimePerHour,
                                config.feasibility());
-    StationRuntime runtime(network);
+    StationRuntime runtime(network, config.stopOverheadHours);
     const auto trips = simulator.run({demand}, *optimal, runtime);
 
     REQUIRE(trips[0].completed);

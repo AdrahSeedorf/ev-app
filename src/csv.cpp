@@ -1,7 +1,9 @@
 #include "evnet/csv.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <fstream>
+#include <limits>
 #include <sstream>
 #include <stdexcept>
 
@@ -53,6 +55,9 @@ double Row::number(const std::string& column) const {
         std::size_t consumed = 0;
         const double value = std::stod(text, &consumed);
         if (consumed != text.size()) throw std::invalid_argument("trailing characters");
+        // stod reads "nan" and "inf" happily, and every range check downstream is
+        // false for NaN, so it would pass them all.
+        if (!std::isfinite(value)) throw std::invalid_argument("not finite");
         return value;
     } catch (const std::exception&) {
         throw std::runtime_error("csv: line " + std::to_string(lineNumber_) + ", column '" + column +
@@ -62,6 +67,11 @@ double Row::number(const std::string& column) const {
 
 int Row::integer(const std::string& column) const {
     const double value = number(column);
+    // Range first: converting an out-of-range double to int is undefined.
+    if (value < std::numeric_limits<int>::min() || value > std::numeric_limits<int>::max()) {
+        throw std::runtime_error("csv: line " + std::to_string(lineNumber_) + ", column '" + column +
+                                 "': " + str(column) + " is too large");
+    }
     const int truncated = static_cast<int>(value);
     if (static_cast<double>(truncated) != value) {
         throw std::runtime_error("csv: line " + std::to_string(lineNumber_) + ", column '" + column +
@@ -83,10 +93,15 @@ Reader::Reader(const std::string& path) : path_(path) {
     if (!file) {
         throw std::runtime_error("csv: cannot open '" + path + "'");
     }
+    parse(file);
+}
 
+Reader::Reader(std::istream& in, std::string name) : path_(std::move(name)) { parse(in); }
+
+void Reader::parse(std::istream& in) {
     std::string line;
     std::size_t lineNumber = 0;
-    while (std::getline(file, line)) {
+    while (std::getline(in, line)) {
         ++lineNumber;
         const std::string trimmed = trim(line);
         if (trimmed.empty() || trimmed[0] == '#') continue;
@@ -99,7 +114,7 @@ Reader::Reader(const std::string& path) : path_(path) {
     }
 
     if (header_.empty()) {
-        throw std::runtime_error("csv: '" + path + "' contains no header row");
+        throw std::runtime_error("csv: '" + path_ + "' contains no header row");
     }
 }
 

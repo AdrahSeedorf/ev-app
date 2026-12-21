@@ -11,11 +11,14 @@ FetchContent_MakeAvailable(Catch2)
 
 add_executable(evnet_tests
         test_admission.cpp
+        test_correctness.cpp
         test_datasets.cpp
         test_domain.cpp
+        test_events.cpp
         test_network.cpp
         test_policy.cpp
         test_router.cpp
+        test_scenario.cpp
         test_schema.cpp
         test_service.cpp
         test_simulation.cpp
@@ -24,7 +27,8 @@ add_executable(evnet_tests
         test_station_runtime.cpp
         test_truck.cpp)
 
-target_link_libraries(evnet_tests PRIVATE evnet_core Catch2::Catch2WithMain)
+find_package(Threads REQUIRED)
+target_link_libraries(evnet_tests PRIVATE evnet_core Catch2::Catch2WithMain Threads::Threads)
 
 # Dataset tests read the shipped CSVs, so they need the repository root.
 target_compile_definitions(evnet_tests PRIVATE
@@ -37,3 +41,7 @@ endif()
 list(APPEND CMAKE_MODULE_PATH ${catch2_SOURCE_DIR}/extras)
 include(Catch)
 catch_discover_tests(evnet_tests)
+
+add_test(NAME cli_options
+        COMMAND ${CMAKE_COMMAND} -DEVNET=$<TARGET_FILE:evnet> -DROOT=${CMAKE_CURRENT_SOURCE_DIR}/..
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/test_cli.cmake)

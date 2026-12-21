@@ -33,7 +33,7 @@ std::vector<Candidate> buildCandidates(const Network& network,
 
     for (const NodeId candidateNode : options) {
         const Node& node = network.node(candidateNode);
-        if (!node.hasStation()) continue;
+        if (!network.canServe(candidateNode)) continue;
 
         const bool servicingInPlace = candidateNode == agent.at;
         const Km detour = servicingInPlace ? 0.0 : router.distance(agent.at, candidateNode);
@@ -47,7 +47,7 @@ std::vector<Candidate> buildCandidates(const Network& network,
         bool onwardOk = remainingAfter <= rangeAfterFullCharge;
         if (!onwardOk) {
             for (const NodeId onward : router.reachableWithin(candidateNode, rangeAfterFullCharge)) {
-                if (!network.node(onward).hasStation()) continue;
+                if (!network.canServe(onward)) continue;
                 if (router.distance(onward, agent.destination) < remainingAfter) {
                     onwardOk = true;
                     break;
@@ -106,10 +106,12 @@ std::vector<Candidate> buildTopUpCandidates(const Network& network,
 
     for (const NodeId candidateNode : options) {
         const Node& node = network.node(candidateNode);
-        if (!node.hasStation()) continue;
+        if (!network.canServe(candidateNode)) continue;
 
         const Km distance =
             candidateNode == agent.at ? 0.0 : router.distance(agent.at, candidateNode);
+        const Km homeward = router.distance(candidateNode, agent.destination);
+        if (homeward == Router::kUnreachable) continue;
         const Resource outbound = domain.resourceForDistance(distance, agent.consumption);
         const Resource levelOnArrival = agent.level - outbound;
         if (levelOnArrival < 0.0) continue;
@@ -118,7 +120,7 @@ std::vector<Candidate> buildTopUpCandidates(const Network& network,
         // top-up. It still has to have enough left to get home.
         const Resource afterCharging = domain.levelAfterService(
             levelOnArrival, std::min(agent.capacity, levelOnArrival + requiredAmount), agent.capacity);
-        if (afterCharging < outbound) continue;
+        if (afterCharging < domain.resourceForDistance(homeward, agent.consumption)) continue;
 
         const Resource delivered = afterCharging - levelOnArrival;
         if (delivered <= kNegligibleAmount) continue;
@@ -133,7 +135,7 @@ std::vector<Candidate> buildTopUpCandidates(const Network& network,
         candidate.progressKm = -distance;
         candidate.amount = delivered;
         candidate.levelAfter = afterCharging;
-        candidate.travelCost = 2.0 * distance * config.travelCostPerKm;  // round trip
+        candidate.travelCost = (distance + homeward) * config.travelCostPerKm;
         candidate.energyCost = delivered * node.station->pricePerUnit;
         const Hours arrivalTime = agent.now + drivingTime(distance, config.speedKmh);
         candidate.waitHours = oracle.expectedWait(candidateNode, arrivalTime);

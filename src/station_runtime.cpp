@@ -41,6 +41,12 @@ ServiceRecord StationRuntime::admit(NodeId node, int vehicleId, Hours arrivalTim
                                  "' has no chargers to admit to");
     }
 
+    const auto& served = records_[static_cast<std::size_t>(node)];
+    if (!served.empty() && arrivalTime < served.back().arrival) {
+        throw std::logic_error("station runtime: arrivals at '" + network_->node(node).name +
+                               "' were admitted out of time order");
+    }
+
     // Earliest-free charger. See the FIFO-equivalence note in the header: because
     // the simulator feeds arrivals in time order, this min-scan yields exactly the
     // waits a single station-wide queue would produce.

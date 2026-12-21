@@ -102,6 +102,20 @@ TEST_CASE("malformed input fails loudly with a line number", "[network]") {
         const TempCsv edges("bad3_edges.csv", "from_id,to_id,distance_km\n0,1,0.0\n");
         CHECK_THROWS_AS(Network::load(nodes.path(), edges.path()), std::runtime_error);
     }
+    SECTION("a distance that is not finite") {
+        // stod accepts both, and NaN then passes every range check there is.
+        for (const char* bad : {"nan", "inf"}) {
+            const TempCsv nodes("bad7_nodes.csv", kGoodNodes);
+            const TempCsv edges("bad7_edges.csv",
+                                std::string("from_id,to_id,distance_km\n0,1,") + bad + "\n");
+            CHECK_THROWS_AS(Network::load(nodes.path(), edges.path()), std::runtime_error);
+        }
+    }
+    SECTION("an integer too large to be one") {
+        const TempCsv nodes("bad8_nodes.csv", kGoodNodes);
+        const TempCsv edges("bad8_edges.csv", "from_id,to_id,distance_km\n0,99999999999,1.0\n");
+        CHECK_THROWS_AS(Network::load(nodes.path(), edges.path()), std::runtime_error);
+    }
     SECTION("missing required column") {
         const TempCsv nodes("bad4_nodes.csv", "id,name\n0,Alpha\n");
         const TempCsv edges("bad4_edges.csv", kGoodEdges);

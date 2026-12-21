@@ -7,24 +7,28 @@
 //   evnet site     --network data/sydney --demands data/sydney/demands.csv --top 5
 
 #include <algorithm>
+#include <cstdlib>
 #include <exception>
 #include <iomanip>
 #include <iostream>
+#include <limits>
 #include <map>
 #include <sstream>
 #include <string>
 #include <vector>
 
 #include "evnet/csv.hpp"
+#include "evnet/json.hpp"
 #include "evnet/network.hpp"
 #include "evnet/policy.hpp"
 #include "evnet/router.hpp"
+#include "evnet/scenario.hpp"
 #include "evnet/planner.hpp"
 #include "evnet/simulation.hpp"
 #include "evnet/simulator.hpp"
-#include "evnet/station_runtime.hpp"
 #include "evnet/siting.hpp"
 #include "evnet/station_state.hpp"
+#include "evnet/validate.hpp"
 #include "evnet/units.hpp"  // EV physics: the default domain's CLI vocabulary
 
 #include <fstream>
@@ -60,6 +64,7 @@ struct Options {
     Hours sampleInterval = 0.25;
     std::string timeSeriesPath;
     std::string tripsPath;
+    bool events{false};
     std::string format = "table";
 };
 
@@ -94,8 +99,12 @@ Options:
   --interval <hours>    Time-series sampling step  [0.25]
   --timeseries <file>   Write per-station occupancy over time as CSV
   --trips <file>        Write per-trip records as CSV
-  --format <kind>       table | csv  [table]  (csv makes output machine-readable
-                        for the Python analysis layer)
+  --events              Include every departure, arrival, wait and service, in time
+                        order (simulate --format json; route has them already)
+  --format <kind>       table | csv | json  [table]
+                          csv  -- compare only; read by the Python analysis layer
+                          json -- every command, events engine only; the format is
+                                  described in docs/json-output.md
   --from <node>         Origin, by name or id (route)
   --to <node>           Destination, by name or id (route)
   --battery <kwh>       Battery capacity (route)  [60; trucks: 12 hours]
@@ -134,6 +143,25 @@ Options parse(int argc, char** argv) {
         std::exit(0);
     }
 
+    // Every number goes through here. Bare stod reads "12abc" as 12 and "nan" as a
+    // number, and a negative cost or overhead sends the optimal planner round a
+    // cycle that never ends -- so refuse them at the door, naming the option.
+    const auto number = [](const std::string& text, const char* flag) {
+        std::size_t used = 0;
+        const double value = std::stod(text, &used);
+        if (used != text.size()) throw std::invalid_argument(text);
+        if (!nonNegative(value)) fail(std::string(flag) + " must be zero or more, got " + text);
+        return value;
+    };
+    const auto whole = [&](const std::string& text, const char* flag) {
+        const double value = number(text, flag);
+        if (value > std::numeric_limits<int>::max()) throw std::out_of_range(text);
+        const int truncated = static_cast<int>(value);
+        if (static_cast<double>(truncated) != value) {
+            fail(std::string(flag) + " must be a whole number, got " + text);
+        }
+        return truncated;
+    };
     const auto next = [&](int& i, const char* flag) -> std::string {
         if (i + 1 >= argc) fail(std::string(flag) + " requires a value");
         return argv[++i];
@@ -146,24 +174,25 @@ Options parse(int argc, char** argv) {
             else if (arg == "--demands") options.demandsPath = next(i, "--demands");
             else if (arg == "--policy" || arg == "--planner") options.policy = next(i, "--policy");
             else if (arg == "--engine") options.engine = next(i, "--engine");
-            else if (arg == "--speed") options.speedKmh = std::stod(next(i, "--speed"));
-            else if (arg == "--stop-overhead") options.stopOverhead = std::stod(next(i, "--stop-overhead"));
-            else if (arg == "--horizon") options.horizon = std::stod(next(i, "--horizon"));
-            else if (arg == "--interval") options.sampleInterval = std::stod(next(i, "--interval"));
+            else if (arg == "--speed") options.speedKmh = number(next(i, arg.c_str()), arg.c_str());
+            else if (arg == "--stop-overhead") options.stopOverhead = number(next(i, arg.c_str()), arg.c_str());
+            else if (arg == "--horizon") options.horizon = number(next(i, arg.c_str()), arg.c_str());
+            else if (arg == "--interval") options.sampleInterval = number(next(i, arg.c_str()), arg.c_str());
             else if (arg == "--timeseries") options.timeSeriesPath = next(i, "--timeseries");
             else if (arg == "--trips") options.tripsPath = next(i, "--trips");
+            else if (arg == "--events") options.events = true;
             else if (arg == "--format") options.format = next(i, "--format");
             else if (arg == "--from") options.from = next(i, "--from");
             else if (arg == "--to") options.to = next(i, "--to");
-            else if (arg == "--battery" || arg == "--capacity") options.battery = std::stod(next(i, "--capacity"));
-            else if (arg == "--soc" || arg == "--level") options.soc = std::stod(next(i, "--level"));
-            else if (arg == "--reserve") options.reserve = std::stod(next(i, "--reserve"));
-            else if (arg == "--vot") options.valueOfTime = std::stod(next(i, "--vot"));
-            else if (arg == "--travel-cost") options.travelCostPerKm = std::stod(next(i, "--travel-cost"));
-            else if (arg == "--site-price") options.newStationPrice = std::stod(next(i, "--site-price"));
-            else if (arg == "--site-chargers") options.newStationChargers = std::stoi(next(i, "--site-chargers"));
-            else if (arg == "--site-power") options.newStationPower = std::stod(next(i, "--site-power"));
-            else if (arg == "--top") options.top = static_cast<std::size_t>(std::stoul(next(i, "--top")));
+            else if (arg == "--battery" || arg == "--capacity") options.battery = number(next(i, arg.c_str()), arg.c_str());
+            else if (arg == "--soc" || arg == "--level") options.soc = number(next(i, arg.c_str()), arg.c_str());
+            else if (arg == "--reserve") options.reserve = number(next(i, arg.c_str()), arg.c_str());
+            else if (arg == "--vot") options.valueOfTime = number(next(i, arg.c_str()), arg.c_str());
+            else if (arg == "--travel-cost") options.travelCostPerKm = number(next(i, arg.c_str()), arg.c_str());
+            else if (arg == "--site-price") options.newStationPrice = number(next(i, arg.c_str()), arg.c_str());
+            else if (arg == "--site-chargers") options.newStationChargers = whole(next(i, arg.c_str()), arg.c_str());
+            else if (arg == "--site-power") options.newStationPower = number(next(i, arg.c_str()), arg.c_str());
+            else if (arg == "--top") options.top = static_cast<std::size_t>(whole(next(i, arg.c_str()), arg.c_str()));
             else if (arg == "--verbose") options.verbose = true;
             else if (arg == "-h" || arg == "--help") { printUsage(); std::exit(0); }
             else fail("unknown option '" + arg + "'");
@@ -173,33 +202,38 @@ Options parse(int argc, char** argv) {
             fail("'" + arg + "' was given a value out of range");
         }
     }
-    return options;
-}
-
-/// The domain a dataset declares in <dir>/domain.txt: its first word, ignoring
-/// blank lines and `#` comments. No file means EV, which every dataset predating
-/// the file is.
-std::string readDomainManifest(const std::string& networkDir) {
-    std::ifstream in(networkDir + "/domain.txt");
-    std::string line;
-    while (std::getline(in, line)) {
-        std::istringstream words(line.substr(0, line.find('#')));
-        std::string word;
-        if (words >> word) return word;
+    if (!(options.speedKmh > 0.0)) fail("--speed must be above zero");
+    if (!(options.sampleInterval > 0.0)) fail("--interval must be above zero");
+    if (options.newStationChargers < 1) fail("--site-chargers must be at least 1");
+    if (options.format != "table" && options.format != "csv" && options.format != "json") {
+        fail("unknown format '" + options.format + "' (expected table, csv or json)");
     }
-    return "ev";
+    if (options.format == "json" && options.engine == "static") {
+        fail("--format json needs the events engine");
+    }
+    if (options.format == "csv" && options.command != "compare") fail("--format csv only applies to compare");
+    if ((!options.timeSeriesPath.empty() || !options.tripsPath.empty()) &&
+        (options.command != "simulate" || options.engine != "events")) {
+        fail("--timeseries and --trips only apply to simulate with the events engine");
+    }
+    if (options.events && (options.command != "simulate" || options.format != "json")) {
+        fail("--events only applies to simulate --format json");
+    }
+    return options;
 }
 
 bool isTruck(const Options& options) { return options.domain == "truck"; }
 
 /// Fill in whatever the user left to default, now that the domain is known.
 void resolveDomainDefaults(Options& options) {
-    options.domain = readDomainManifest(options.networkDir);
+    options.domain = readDomainName(options.networkDir);
     makeDomain(options.domain, options.speedKmh);  // reject an unknown name up front
     if (options.reserve < 0.0) options.reserve = isTruck(options) ? 0.0 : SimulatorConfig{}.reserveFraction;
     if (options.reserve >= 1.0) fail("--reserve must be a fraction below 1");
     if (options.battery < 0.0) options.battery = isTruck(options) ? HeavyVehicleStandardHours::kMaxWorkHours : 60.0;
     if (options.soc < 0.0) options.soc = isTruck(options) ? options.battery : options.battery * 0.2;
+    if (!(options.battery > 0.0)) fail("--battery must be above zero");
+    if (!isTruck(options) && !(options.newStationPower > 0.0)) fail("--site-power must be above zero");
     // State-maintained rest areas do not charge. An EV price left in place here
     // would bill each hypothetical rest area's users ~$5 a stop, and tilt the
     // siting comparison against every candidate by exactly that.
@@ -228,6 +262,19 @@ SimulatorConfig makeSimulatorConfig(const Options& options) {
     config.stopOverheadHours = options.stopOverhead;
     config.reserveFraction = options.reserve;
     return config;
+}
+
+bool asJson(const Options& options) { return options.format == "json"; }
+
+/// The question the options describe. Pass an empty path when no fleet is needed.
+Scenario makeScenario(const Options& options, const std::string& demandsPath) {
+    return loadScenario(options.networkDir, demandsPath, makeSimulatorConfig(options));
+}
+
+/// The fleet's demand file, for the commands that cannot do without one.
+const std::string& requireDemands(const Options& options) {
+    if (options.demandsPath.empty()) fail("--demands is required for this command");
+    return options.demandsPath;
 }
 
 NodeId resolveOrFail(const Network& network, const std::string& token, const char* what) {
@@ -270,7 +317,12 @@ std::string hoursText(Hours value) {
 // -------------------------------------------------------------------------
 
 int cmdInspect(const Options& options) {
-    const Network network = loadNetwork(options);
+    const Scenario scenario = makeScenario(options, "");
+    const Network& network = scenario.network;
+    if (asJson(options)) {
+        std::cout << json::describe(scenario) << "\n";
+        return 0;
+    }
     const auto stations = network.stationNodes();
     const auto candidates = network.candidateSites();
 
@@ -384,38 +436,33 @@ const char* noStopNeeded(const Options& options) {
 const char* stopCostLabel(const Options& options) { return isTruck(options) ? "  parking " : "  energy "; }
 
 int cmdRouteEvents(const Options& options) {
-    const Network network = loadNetwork(options);
-    const Router router(network);
+    const Scenario scenario = makeScenario(options, "");
+    const Network& network = scenario.network;
     const NodeId from = resolveOrFail(network, options.from, "from");
     const NodeId to = resolveOrFail(network, options.to, "to");
+    const Demand demand = routeDemand(options, from, to);
+    const RoutePlan plan = planRoute(scenario, demand, options.policy);
 
-    const Km distance = router.distance(from, to);
-    if (distance == Router::kUnreachable) {
+    if (asJson(options)) {
+        std::cout << json::write(scenario, plan) << "\n";
+        return plan.trip && plan.trip->completed ? 0 : 1;
+    }
+    if (!plan.reachable()) {
         std::cout << network.node(from).name << " -> " << network.node(to).name << ": unreachable\n";
         return 1;
     }
 
     std::cout << network.node(from).name << " -> " << network.node(to).name << "\n"
-              << "  shortest distance " << std::fixed << std::setprecision(1) << distance
+              << "  shortest distance " << std::fixed << std::setprecision(1) << plan.shortestKm
               << " km\n  route  ";
-    const auto path = router.path(from, to);
-    for (std::size_t i = 0; i < path.size(); ++i) {
-        std::cout << network.node(path[i]).name;
-        if (i + 1 < path.size()) std::cout << " -> ";
+    for (std::size_t i = 0; i < plan.path.size(); ++i) {
+        std::cout << network.node(plan.path[i]).name;
+        if (i + 1 < plan.path.size()) std::cout << " -> ";
     }
     std::cout << "\n\n";
 
-    const Demand demand = routeDemand(options, from, to);
-
-    const SimulatorConfig config = makeSimulatorConfig(options);
-    const auto planner = makePlanner(options.policy, network, router,
-                                     config.valueOfTimePerHour, config.feasibility());
-    const Simulator simulator(network, router, config);
-    StationRuntime runtime(network);
-    const auto trips = simulator.run({demand}, *planner, runtime);
-    const TimedTrip& trip = trips.front();
-
-    printPlanHeading(options, network, demand, "planner: " + planner->name());
+    const TimedTrip& trip = *plan.trip;
+    printPlanHeading(options, network, demand, "planner: " + plan.planner);
     if (!trip.completed) {
         std::cout << "  INCOMPLETE: " << trip.failure << "\n";
         return 1;
@@ -479,10 +526,53 @@ int cmdRouteStatic(const Options& options) {
     return 0;
 }
 
-std::vector<Demand> loadDemands(const Options& options) {
-    if (options.demandsPath.empty()) fail("--demands is required for this command");
-    return Demand::load(options.demandsPath);
+std::vector<Demand> loadDemands(const Options& options) { return Demand::load(requireDemands(options)); }
+
+/// Top-ups that ran out of battery to fill. They count as completed, because the
+/// vehicle did charge and get home, so say how many were not what was asked for.
+void printUnderfilled(int underfilled, int completed) {
+    if (underfilled == 0) return;
+    std::cout << "\nnote: " << underfilled << " of " << completed
+              << " completed top-ups asked for more than the battery had room for, and took less.\n";
 }
+
+/// Who won on each axis -- among the planners that finished the most trips.
+///
+/// Every mean is over completed trips only, so a planner that loses the hard ones
+/// is averaging an easier set and looks cheaper for it. One that completes nothing
+/// averages nothing, and used to win every axis at $0.00.
+template <typename S>
+class Winners {
+public:
+    explicit Winners(const std::map<std::string, S>& summaries) {
+        std::vector<std::pair<std::string, int>> completed;
+        for (const auto& [name, summary] : summaries) completed.emplace_back(name, summary.completed);
+        const Ranking ranking = rankByCompletion(completed);
+        for (const auto& name : ranking.ranked) eligible_.emplace(name, summaries.at(name));
+        for (const auto& name : ranking.notRanked) excluded_ += (excluded_.empty() ? "" : ", ") + name;
+    }
+
+    bool any() const { return !eligible_.empty(); }
+
+    template <typename Projection>
+    std::string best(Projection projection) const {
+        return std::min_element(eligible_.begin(), eligible_.end(),
+                                [&](const auto& a, const auto& b) {
+                                    return projection(a.second) < projection(b.second);
+                                })
+            ->first;
+    }
+
+    void printExcluded() const {
+        if (excluded_.empty()) return;
+        std::cout << "not ranked: " << excluded_ << " -- completed fewer trips, so the means above cover a\n"
+                  << "            different and easier set of journeys\n";
+    }
+
+private:
+    std::map<std::string, S> eligible_;
+    std::string excluded_;
+};
 
 /// Stage 1 models congestion statically: arrivals accumulate at a station and
 /// never depart, so wait figures are a comparable congestion index rather than a
@@ -549,16 +639,12 @@ void printTimedRow(const TimedSummary& s, bool turnAways = false) {
               << util.str() << "  " << fit(s.busiestStation, 14) << "\n";
 }
 
-void writeTimeSeries(const std::string& path,
-                     const Network& network,
-                     const StationRuntime& runtime,
-                     Hours horizon,
-                     Hours interval) {
+void writeTimeSeries(const std::string& path, const std::vector<TimeSeriesSample>& samples) {
     std::ofstream out(path);
     if (!out) fail("cannot write '" + path + "'");
     out << "# Per-station occupancy sampled over time. Generated by evnet.\n";
     out << "time_hours,node_id,station,waiting,charging,chargers,utilisation\n";
-    for (const auto& sample : sampleTimeSeries(network, runtime, horizon, interval)) {
+    for (const auto& sample : samples) {
         const double used = sample.servers > 0
                                 ? static_cast<double>(sample.charging) / sample.servers
                                 : 0.0;
@@ -567,7 +653,6 @@ void writeTimeSeries(const std::string& path,
             << sample.charging << "," << sample.servers << ","
             << std::setprecision(4) << used << "\n";
     }
-    std::cout << "wrote time series to " << path << "\n";
 }
 
 void writeTrips(const std::string& path,
@@ -579,7 +664,7 @@ void writeTrips(const std::string& path,
     out << "# Per-trip records. Generated by evnet.\n";
     out << "demand_id,completed,release_hour,finish_hour,elapsed_hours,distance_km,stops,"
            "travel_cost,energy_cost,wait_hours,charge_hours,driving_hours,generalised_cost,"
-           "stop_names,failure\n";
+           "shortfall,stop_names,failure\n";
     for (const auto& trip : trips) {
         std::string names;
         for (const auto& stop : trip.stops) {
@@ -592,60 +677,64 @@ void writeTrips(const std::string& path,
             << trip.stops.size() << "," << std::setprecision(2) << trip.travelCost << ","
             << trip.energyCost << "," << std::setprecision(3) << trip.waitHours << ","
             << trip.serviceHours << "," << trip.drivingHours << "," << std::setprecision(2)
-            << trip.generalisedCost(valueOfTime) << "," << csv::escape(names) << ","
+            << trip.generalisedCost(valueOfTime) << "," << trip.shortfall << "," << csv::escape(names) << ","
             << csv::escape(trip.failure) << "\n";
     }
-    std::cout << "wrote trip records to " << path << "\n";
 }
 
 int cmdSimulateEvents(const Options& options) {
-    const Network network = loadNetwork(options);
-    const Router router(network);
-    const auto demands = loadDemands(options);
-    const auto planner = makePlanner(options.policy, network, router, options.valueOfTime,
-                                     makeSimulatorConfig(options).feasibility());
+    const Scenario scenario = makeScenario(options, requireDemands(options));
+    const Network& network = scenario.network;
+    RunOptions runOptions;
+    runOptions.horizon = options.horizon;
+    runOptions.recordEvents = options.events;
+    if (!options.timeSeriesPath.empty()) runOptions.sampleInterval = options.sampleInterval;
+    const FleetRun run = runFleet(scenario, options.policy, runOptions);
+    const TimedSummary& summary = run.summary;
 
-    const Simulator simulator(network, router, makeSimulatorConfig(options));
-    StationRuntime runtime(network, options.stopOverhead);
-    const auto trips = simulator.run(demands, *planner, runtime);
-    const TimedSummary summary = simulator.summarise(trips, runtime, planner->name());
+    // Under JSON stdout must stay one document, so what was written goes to stderr --
+    // and comes first, so a file that cannot be written leaves no result behind.
+    const auto writeFiles = [&](std::ostream& log) {
+        if (!options.timeSeriesPath.empty()) {
+            writeTimeSeries(options.timeSeriesPath, run.timeSeries);
+            log << "wrote time series to " << options.timeSeriesPath << "\n";
+        }
+        if (!options.tripsPath.empty()) {
+            writeTrips(options.tripsPath, network, run.trips, options.valueOfTime);
+            log << "wrote trip records to " << options.tripsPath << "\n";
+        }
+    };
+    if (asJson(options)) {
+        writeFiles(std::cerr);
+        std::cout << json::write(scenario, run) << "\n";
+        return 0;
+    }
 
-    std::cout << "Fleet of " << demands.size() << " over " << options.networkDir
+    std::cout << "Fleet of " << scenario.demands.size() << " over " << options.networkDir
               << " (event-driven, " << static_cast<int>(options.speedKmh) << " km/h)\n\n";
     printTimedHeader(reportsTurnAways(network));
     printTimedRow(summary, reportsTurnAways(network));
 
-    const Hours horizon = options.horizon > 0.0 ? options.horizon : summary.makespan;
-    std::cout << "\nStation load over " << std::fixed << std::setprecision(1) << horizon
+    std::cout << "\nStation load over " << std::fixed << std::setprecision(1) << run.horizon
               << " simulated hours\n"
               << std::left << std::setw(18) << "station" << std::right << std::setw(10) << "chargers"
               << std::setw(10) << "served" << std::setw(11) << "peak Q" << std::setw(13)
               << "mean wait" << std::setw(13) << "max wait" << std::setw(10) << "util\n";
     std::cout << std::string(85, '-') << "\n";
-    for (const NodeId id : network.stationNodes()) {
-        const auto& records = runtime.records(id);
-        if (records.empty() && !options.verbose) continue;
-        Hours totalWait = 0.0;
-        Hours worstWait = 0.0;
-        for (const auto& record : records) {
-            totalWait += record.wait();
-            worstWait = std::max(worstWait, record.wait());
-        }
-        const auto [peak, when] = runtime.peakWaiting(id);
-        (void)when;
+    for (const StationLoad& load : run.stations) {
+        if (load.served == 0 && !options.verbose) continue;
         std::ostringstream util;
-        util << std::fixed << std::setprecision(0) << runtime.utilisation(id, horizon) * 100.0 << "%";
-        std::cout << std::left << std::setw(18) << fit(network.node(id).name, 18) << std::right
-                  << std::setw(10) << network.node(id).station->servers << std::setw(10)
-                  << records.size() << std::setw(11) << peak << std::setw(13)
-                  << hoursText(records.empty() ? 0.0 : totalWait / static_cast<double>(records.size()))
-                  << std::setw(13) << hoursText(worstWait) << std::setw(10) << util.str() << "\n";
+        util << std::fixed << std::setprecision(0) << load.utilisation * 100.0 << "%";
+        std::cout << std::left << std::setw(18) << fit(network.node(load.node).name, 18) << std::right
+                  << std::setw(10) << load.servers << std::setw(10) << load.served << std::setw(11)
+                  << load.peakWaiting << std::setw(13) << hoursText(load.meanWaitHours) << std::setw(13)
+                  << hoursText(load.maxWaitHours) << std::setw(10) << util.str() << "\n";
     }
 
     if (summary.stranded > 0) {
         std::cout << "\nStranded vehicles (" << summary.stranded << ")\n";
         int shown = 0;
-        for (const auto& trip : trips) {
+        for (const auto& trip : run.trips) {
             if (trip.completed) continue;
             if (++shown > (options.verbose ? summary.stranded : 5)) {
                 std::cout << "  ... and " << (summary.stranded - shown + 1) << " more\n";
@@ -655,43 +744,37 @@ int cmdSimulateEvents(const Options& options) {
         }
     }
 
-    if (!options.timeSeriesPath.empty()) {
-        writeTimeSeries(options.timeSeriesPath, network, runtime, horizon, options.sampleInterval);
-    }
-    if (!options.tripsPath.empty()) {
-        writeTrips(options.tripsPath, network, trips, options.valueOfTime);
-    }
+    printUnderfilled(summary.underfilled, summary.completed);
+
+    writeFiles(std::cout);
     return 0;
 }
 
 int cmdCompareEvents(const Options& options) {
-    const Network network = loadNetwork(options);
-    const Router router(network);
-    const auto demands = loadDemands(options);
-    const SimulatorConfig config = makeSimulatorConfig(options);
-    const Simulator simulator(network, router, config);
+    const Scenario scenario = makeScenario(options, requireDemands(options));
+    const Comparison comparison = comparePlanners(scenario);
+    if (asJson(options)) {
+        std::cout << json::write(scenario, comparison) << "\n";
+        return 0;
+    }
 
     const bool asCsv = options.format == "csv";
-    const bool turnAways = reportsTurnAways(network);
+    const bool turnAways = reportsTurnAways(scenario.network);
     if (asCsv) {
         std::cout << "planner,demands,completed,stranded," << (turnAways ? "turned_away," : "")
                   << "mean_money,mean_wait_h,p95_wait_h,"
                      "max_wait_h,mean_generalised,mean_stops,mean_elapsed_h,peak_waiting,"
                      "peak_utilisation,busiest_station\n";
     } else {
-        std::cout << "Fleet of " << demands.size() << " over " << options.networkDir
+        std::cout << "Fleet of " << scenario.demands.size() << " over " << options.networkDir
                   << ", event-driven, time valued at " << money(options.valueOfTime) << "/h\n\n";
         printTimedHeader(turnAways);
     }
 
     std::map<std::string, TimedSummary> summaries;
-    for (const auto& name : plannerNames()) {
-        const auto planner = makePlanner(name, network, router, options.valueOfTime,
-                                         config.feasibility());
-        StationRuntime runtime(network, options.stopOverhead);
-        const auto trips = simulator.run(demands, *planner, runtime);
-        const TimedSummary summary = simulator.summarise(trips, runtime, name);
-        summaries.emplace(name, summary);
+    for (const FleetRun& run : comparison.runs) {
+        const TimedSummary& summary = run.summary;
+        summaries.emplace(run.planner, summary);
         if (asCsv) {
             std::cout << summary.planner << "," << summary.demands << "," << summary.completed << ","
                       << summary.stranded << ",";
@@ -709,21 +792,19 @@ int cmdCompareEvents(const Options& options) {
     }
     if (asCsv) return 0;
 
-    const auto bestBy = [&](auto projection) {
-        return std::min_element(summaries.begin(), summaries.end(),
-                                [&](const auto& a, const auto& b) {
-                                    return projection(a.second) < projection(b.second);
-                                })
-            ->first;
-    };
-    std::cout << "\nlowest money cost   " << bestBy([](const TimedSummary& s) { return s.meanMoneyCost; })
-              << "\nlowest mean wait    " << bestBy([](const TimedSummary& s) { return s.meanWaitHours; })
-              << "\nlowest p95 wait     " << bestBy([](const TimedSummary& s) { return s.p95WaitHours; })
+    const Winners<TimedSummary> winners(summaries);
+    if (!winners.any()) {
+        std::cout << "\nno planner completed a trip, so there is nothing to rank\n";
+        return 0;
+    }
+    std::cout << "\nlowest money cost   " << winners.best([](const TimedSummary& s) { return s.meanMoneyCost; })
+              << "\nlowest mean wait    " << winners.best([](const TimedSummary& s) { return s.meanWaitHours; })
+              << "\nlowest p95 wait     " << winners.best([](const TimedSummary& s) { return s.p95WaitHours; })
               << "\nlowest generalised  "
-              << bestBy([](const TimedSummary& s) { return s.meanGeneralisedCost; })
-              << "\nfewest stranded     "
-              << bestBy([](const TimedSummary& s) { return static_cast<double>(s.stranded); })
-              << "\n";
+              << winners.best([](const TimedSummary& s) { return s.meanGeneralisedCost; }) << "\n";
+    winners.printExcluded();
+    const auto& any = summaries.begin()->second;
+    printUnderfilled(any.underfilled, any.completed);
     return 0;
 }
 
@@ -766,6 +847,7 @@ int cmdSimulateStatic(const Options& options) {
             std::cout << "  demand " << result.demandId << ": " << result.failure << "\n";
         }
     }
+    printUnderfilled(summary.underfilled, summary.completed);
     printStaticWaitCaveat();
     if (options.verbose) {
         std::cout << "Dijkstra runs: " << router.computations() << " (one per distinct origin, cached)\n";
@@ -811,21 +893,19 @@ int cmdCompareStatic(const Options& options) {
 
     // The comparison only tells a story if the reader can see which policy won
     // on which axis, so state it rather than leaving it to be squinted at.
-    const auto bestBy = [&](auto projection) {
-        return std::min_element(summaries.begin(), summaries.end(),
-                                [&](const auto& a, const auto& b) {
-                                    return projection(a.second) < projection(b.second);
-                                })
-            ->first;
-    };
-    std::cout << "\nlowest money cost   " << bestBy([](const Summary& s) { return s.meanMoneyCost; })
-              << "\nlowest mean wait    " << bestBy([](const Summary& s) { return s.meanWaitHours; })
-              << "\nlowest p95 wait     " << bestBy([](const Summary& s) { return s.p95WaitHours; })
-              << "\nlowest peak queue   " << bestBy([](const Summary& s) {
-                     return static_cast<double>(s.peakQueue);
-                 })
-              << "\nlowest generalised  " << bestBy([](const Summary& s) { return s.meanGeneralisedCost; })
-              << "\n";
+    const Winners<Summary> winners(summaries);
+    if (!winners.any()) {
+        std::cout << "\nno policy completed a trip, so there is nothing to rank\n";
+        return 0;
+    }
+    std::cout << "\nlowest money cost   " << winners.best([](const Summary& s) { return s.meanMoneyCost; })
+              << "\nlowest mean wait    " << winners.best([](const Summary& s) { return s.meanWaitHours; })
+              << "\nlowest p95 wait     " << winners.best([](const Summary& s) { return s.p95WaitHours; })
+              << "\nlowest peak queue   "
+              << winners.best([](const Summary& s) { return static_cast<double>(s.peakQueue); })
+              << "\nlowest generalised  "
+              << winners.best([](const Summary& s) { return s.meanGeneralisedCost; }) << "\n";
+    winners.printExcluded();
     printStaticWaitCaveat();
     return 0;
 }
@@ -908,18 +988,17 @@ int cmdSiteStatic(const Options& options) {
 }
 
 int cmdSiteEvents(const Options& options) {
-    const Network network = loadNetwork(options);
-    const auto demands = loadDemands(options);
+    const Scenario scenario = makeScenario(options, requireDemands(options));
+    const SitingStudy study = rankSites(scenario, options.policy, sitePrototype(options), options.top);
+    if (asJson(options)) {
+        std::cout << json::write(scenario, study) << "\n";
+        return 0;
+    }
 
-    const Siting siting(network, makeSimulatorConfig(options));
-    const TimedSummary base = siting.baselineTimed(demands, options.policy);
-    const Station prototype = sitePrototype(options);
-    const auto scores = siting.rankTimed(demands, options.policy, prototype, options.top);
-
-    printSiteHeading(options, prototype, demands.size(), base.planner);
+    printSiteHeading(options, study.prototype, scenario.demands.size(), study.baseline.planner);
     printTimedHeader();
-    printTimedRow(base);
-    printSiteTable(scores, base.meanGeneralisedCost);
+    printTimedRow(study.baseline);
+    printSiteTable(study.sites, study.baseline.meanGeneralisedCost);
     return 0;
 }
 

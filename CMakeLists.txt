@@ -13,6 +13,13 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
 endif()
 
+# Same arithmetic on every machine. ARM compilers fuse a*b+c into one rounding by
+# default and x86 ones do not, which was enough to flip near-ties in the optimal
+# planner: the committed sweeps did not reproduce on Apple Silicon.
+if(NOT MSVC)
+    add_compile_options(-ffp-contract=off)
+endif()
+
 option(EVNET_WERROR "Treat warnings as errors" OFF)
 
 # Emit compile_commands.json unconditionally: clangd, VS Code's C++ extension and
@@ -29,10 +36,12 @@ add_library(evnet_core STATIC
         src/candidates.cpp
         src/csv.cpp
         src/domain.cpp
+        src/json.cpp
         src/network.cpp
         src/planner.cpp
         src/policy.cpp
         src/router.cpp
+        src/scenario.cpp
         src/simulation.cpp
         src/simulator.cpp
         src/siting.cpp

@@ -120,8 +120,6 @@ journey, so long trips need a stop and short ones do not.
 
 ## What it shows
 
-Running all five planners over this network (`evnet compare`) turns up something the
-shipped datasets do not: **the greedy planners strand vehicles that the optimal planner
-gets home.** `cheapest` loses 9 of 400 and `generalised` 8, while `optimal`, `farthest`
-and `min-wait` complete every trip. The greedy failures are the thrashing pattern —
-many tiny top-ups, each locally cheapest, until the vehicle runs out of moves.
+That chasing the cheapest next stop means stopping constantly: `cheapest` averages 3.0
+stops a trip where `farthest` takes 0.6, and a few vehicles stop 39 times. See Finding 8
+in the README, including the correction to what this section and that one used to claim.

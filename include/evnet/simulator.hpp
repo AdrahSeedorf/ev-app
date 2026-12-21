@@ -33,6 +33,8 @@ struct TimedTrip {
     /// because it was full. Always zero where stations queue; for truck parking it
     /// is the statistic the shortage is measured in.
     int turnedAway{0};
+    /// How much of a top-up's requested amount the battery had no room for.
+    Resource shortfall{0.0};
 
     Dollars moneyCost() const { return travelCost + energyCost; }
     /// Time spent at stations.
@@ -52,6 +54,34 @@ struct TimedTrip {
     }
 };
 
+/// One thing that happened to one vehicle. A run's events, in order, are enough to
+/// replay it: where every vehicle is, how full it is, and who is queueing where, at
+/// any instant.
+struct TripEvent {
+    enum class Kind {
+        Released,        ///< the trip begins
+        Departed,        ///< sets off; `path` says which way and `arrivalHour` when it gets there
+        Arrived,         ///< the end of that leg
+        TurnedAway,      ///< refused by a full station it had driven to
+        Queued,          ///< waiting for a server; absent when there was no wait
+        ServiceStarted,  ///< plugged in, or parked
+        ServiceEnded,
+        Completed,       ///< always last, as is Failed
+        Failed,          ///< given up; the trip's `failure` says why
+    };
+
+    Kind kind{Kind::Released};
+    Hours hour{0.0};
+    int demandId{0};
+    NodeId node{kNoNode};  ///< where it happened; kNoNode if the demand named no real node
+    Resource level{0.0};   ///< what the vehicle holds just after
+
+    // Departed only.
+    std::vector<NodeId> path;  ///< every node on the way, both ends included
+    std::vector<Km> pathKm;    ///< distance covered on reaching each; the first is 0
+    Hours arrivalHour{0.0};
+};
+
 /// Fleet outcome under the event-driven engine.
 struct TimedSummary {
     std::string planner;
@@ -69,6 +99,7 @@ struct TimedSummary {
     /// Refusals at full stations, summed over every trip -- completed or not,
     /// since being turned away is often WHY a trip did not complete.
     int turnedAway{0};
+    int underfilled{0};         ///< completed top-ups that took less than they asked for
     std::string peakStation;
     Hours makespan{0.0};        ///< last finish across the fleet
     double peakUtilisation{0.0};///< busiest station's charger utilisation
@@ -84,7 +115,18 @@ struct SimulatorConfig {
     /// nothing ever spread across a day.
     double speedKmh{80.0};
     Hours stopOverheadHours{0.1};
-    int maxStepsPerVehicle{40};
+    /// Arrivals and services one agent may take before it is given up on. A guard
+    /// against a planner that never finishes, NOT a model of anything -- so it must
+    /// sit well above any real journey. At 40 it was reporting vehicles that stop
+    /// often as vehicles that were stranded.
+    int maxStepsPerVehicle{400};
+
+    /// Throws std::invalid_argument on a value no run could mean.
+    void validate() const {
+        feasibility().validate();
+        require(nonNegative(valueOfTimePerHour), "value of time must be zero or more");
+        require(maxStepsPerVehicle > 0, "the step limit must be above zero");
+    }
 
     FeasibilityConfig feasibility() const {
         FeasibilityConfig out;
@@ -121,9 +163,14 @@ public:
     Simulator(const Network& network, const Router& router, SimulatorConfig config = {});
 
     /// Mutates `runtime`, which afterwards holds every measured service record.
+    ///
+    /// `events`, if given, is filled with everything that happened, in time order.
+    /// Within one instant the order is still one that could have happened: a server
+    /// is given up before the next vehicle takes it. Recording changes no result.
     std::vector<TimedTrip> run(const std::vector<Demand>& demands,
                                const Planner& planner,
-                               StationRuntime& runtime) const;
+                               StationRuntime& runtime,
+                               std::vector<TripEvent>* events = nullptr) const;
 
     TimedSummary summarise(const std::vector<TimedTrip>& trips,
                            const StationRuntime& runtime,

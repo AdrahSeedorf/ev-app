@@ -20,9 +20,20 @@ constexpr double kImplausibleDetourRatio = 4.0;
 }  // namespace
 
 Network Network::load(const std::string& nodesCsvPath, const std::string& edgesCsvPath) {
+    const csv::Reader nodesCsv(nodesCsvPath);
+    const csv::Reader edgesCsv(edgesCsvPath);
+    return parse(nodesCsv, edgesCsv);
+}
+
+Network Network::load(std::istream& nodes, std::istream& edges) {
+    const csv::Reader nodesCsv(nodes, "nodes.csv");
+    const csv::Reader edgesCsv(edges, "edges.csv");
+    return parse(nodesCsv, edgesCsv);
+}
+
+Network Network::parse(const csv::Reader& nodesCsv, const csv::Reader& edgesCsv) {
     Network network;
 
-    const csv::Reader nodesCsv(nodesCsvPath);
     nodesCsv.requireColumns({"id", "name", "has_station"});
     // Each station column may use the EV name every shipped dataset was written
     // with, or the domain-neutral name the engine now uses. A truck rest area has
@@ -49,6 +60,12 @@ Network Network::load(const std::string& nodesCsvPath, const std::string& edgesC
             station.ratePerHour = row.number(rateColumn);
             if (station.pricePerUnit < 0.0) {
                 throw std::runtime_error("network: negative price at '" + node.name + "'");
+            }
+            if (station.servers < 0) {
+                throw std::runtime_error("network: negative charger count at '" + node.name + "'");
+            }
+            if (station.ratePerHour < 0.0) {
+                throw std::runtime_error("network: negative power at '" + node.name + "'");
             }
             node.station = station;
         }
@@ -77,7 +94,6 @@ Network Network::load(const std::string& nodesCsvPath, const std::string& edgesC
         network.addNode(parsed[i]);
     }
 
-    const csv::Reader edgesCsv(edgesCsvPath);
     edgesCsv.requireColumns({"from_id", "to_id", "distance_km"});
     for (const auto& row : edgesCsv.rows()) {
         const NodeId from = row.integer("from_id");
@@ -153,6 +169,12 @@ std::vector<NodeId> Network::stationNodes() const {
         if (node.hasStation()) out.push_back(node.id);
     }
     return out;
+}
+
+bool Network::canServe(NodeId id) const {
+    const Node& n = node(id);
+    return n.hasStation() && n.station->servers > 0 &&
+           domain_->serviceDuration(1.0, n.station->ratePerHour) > 0.0;
 }
 
 std::vector<NodeId> Network::candidateSites() const {

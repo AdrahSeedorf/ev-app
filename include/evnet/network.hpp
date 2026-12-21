@@ -1,12 +1,14 @@
 #pragma once
 
 #include <cstddef>
+#include <istream>
 #include <memory>
 #include <optional>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
+#include "evnet/csv.hpp"
 #include "evnet/domain.hpp"
 #include "evnet/geo.hpp"
 #include "evnet/quantities.hpp"
@@ -58,6 +60,8 @@ public:
     /// Load from the unified CSV schema. Throws std::runtime_error on malformed
     /// input -- deliberately loud, because the legacy data was silently corrupt.
     static Network load(const std::string& nodesCsvPath, const std::string& edgesCsvPath);
+    /// The same, from open streams, for callers with no file system.
+    static Network load(std::istream& nodesCsv, std::istream& edgesCsv);
 
     void addNode(Node node);
     void addEdge(NodeId a, NodeId b, Km distanceKm, bool bidirectional = true);
@@ -75,6 +79,11 @@ public:
     NodeId resolve(const std::string& nameOrId) const;
 
     std::vector<NodeId> stationNodes() const;
+    /// Whether `id` has a station that could actually serve somebody: at least one
+    /// server, and service that takes time. A station with no chargers has nothing
+    /// to admit to, and one with no power would otherwise charge instantly.
+    /// `validate` warns about both; the engine passes them by.
+    bool canServe(NodeId id) const;
     /// Nodes without a station -- the candidate set for siting.
     std::vector<NodeId> candidateSites() const;
 
@@ -102,6 +111,8 @@ public:
     void setDomain(std::shared_ptr<const Domain> domain);
 
 private:
+    static Network parse(const csv::Reader& nodesCsv, const csv::Reader& edgesCsv);
+
     std::vector<Node> nodes_;
     std::vector<std::vector<Edge>> adjacency_;
     std::unordered_map<std::string, NodeId> byName_;

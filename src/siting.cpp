@@ -104,7 +104,7 @@ TimedSummary Siting::baselineTimed(const std::vector<Demand>& demands,
     const auto planner = makePlanner(plannerName, *network_, router_,
                                      timedConfig_.valueOfTimePerHour, timedConfig_.feasibility());
     const Simulator simulator(*network_, router_, timedConfig_);
-    StationRuntime runtime(*network_);
+    StationRuntime runtime(*network_, timedConfig_.stopOverheadHours);
     const auto trips = simulator.run(demands, *planner, runtime);
     return simulator.summarise(trips, runtime, planner->name() + " (no new station)");
 }
@@ -127,7 +127,7 @@ std::vector<SiteScore> Siting::rankTimed(const std::vector<Demand>& demands,
                                          timedConfig_.valueOfTimePerHour,
                                          timedConfig_.feasibility());
         const Simulator simulator(hypothetical, router_, timedConfig_);
-        StationRuntime runtime(hypothetical);
+        StationRuntime runtime(hypothetical, timedConfig_.stopOverheadHours);
         const auto trips = simulator.run(demands, *planner, runtime);
         const TimedSummary summary = simulator.summarise(trips, runtime, planner->name());
 

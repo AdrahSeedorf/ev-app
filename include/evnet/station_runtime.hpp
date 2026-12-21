@@ -45,7 +45,11 @@ public:
     /// `stopOverheadHours` is added to every session's duration, so it occupies the
     /// charger and delays whoever is behind -- which is what makes it a real cost
     /// rather than a bookkeeping entry.
-    explicit StationRuntime(const Network& network, Hours stopOverheadHours = 0.1);
+    ///
+    /// Deliberately has no default. It once did, and `route` and `site` both forgot
+    /// to pass the configured value: planners priced stops at one overhead while
+    /// the runtime charged another, and nothing said so.
+    StationRuntime(const Network& network, Hours stopOverheadHours);
 
     /// Estimated queueing delay for an agent reaching `node` at `arrivalTime`,
     /// given everything committed so far. This is what planners consult; unlike
@@ -55,6 +59,9 @@ public:
 
     /// Commit a charging session and return its measured record. Occupies the
     /// earliest-free charger from max(arrivalTime, that charger's free time).
+    ///
+    /// Arrivals at a node must be admitted in time order, which is what makes the
+    /// min-scan a first-come-first-served queue. Throws std::logic_error otherwise.
     ServiceRecord admit(NodeId node, int vehicleId, Hours arrivalTime, Resource amount);
 
     /// Vehicles that have arrived but not yet plugged in, at instant `t`.
@@ -83,6 +90,7 @@ private:
     Hours stopOverhead_;
     /// Per node, per charger: the time that charger next becomes free.
     std::vector<std::vector<Hours>> serverFreeAt_;
+    /// Per node, in admission order -- which is also arrival order.
     std::vector<std::vector<ServiceRecord>> records_;
 };
 

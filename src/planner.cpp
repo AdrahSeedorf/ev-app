@@ -41,6 +41,7 @@ GreedyPlanner::GreedyPlanner(const Network& network,
                              FeasibilityConfig config)
     : network_(&network), router_(&router), policy_(std::move(policy)), config_(config) {
     if (policy_ == nullptr) throw std::invalid_argument("GreedyPlanner requires a policy");
+    config_.validate();
 }
 
 Action GreedyPlanner::decide(const AgentState& agent, const WaitOracle& oracle) const {
@@ -80,6 +81,8 @@ OptimalPlanner::OptimalPlanner(const Network& network,
       levels_(chargeLevels),
       scoring_(valueOfTimePerHour) {
     if (levels_ < 2) throw std::invalid_argument("OptimalPlanner needs at least 2 charge levels");
+    config_.validate();
+    require(nonNegative(valueOfTime_), "value of time must be zero or more");
 }
 
 OptimalPlanner::Plan OptimalPlanner::solve(const AgentState& agent,
@@ -190,7 +193,7 @@ OptimalPlanner::Plan OptimalPlanner::solve(const AgentState& agent,
         // would strand exactly the driver a parking shortage is turning away.
         const Node& here = network_->node(static_cast<NodeId>(node));
         const bool couldChargeHere =
-            here.hasStation() && here.station->servers > 0 && waitAt[node] != kNoAdmission;
+            network_->canServe(here.id) && waitAt[node] != kNoAdmission;
         const bool mustChargeFirst = level < reserveLevel && couldChargeHere;
 
         for (const auto& edge : network_->neighbours(static_cast<NodeId>(node))) {
@@ -208,7 +211,7 @@ OptimalPlanner::Plan OptimalPlanner::solve(const AgentState& agent,
             // planners happily completed, which meant the two were being compared on
             // different feasibility problems rather than on their decisions.
             const std::size_t floorLevel =
-                network_->node(edge.to).hasStation() ? 0u : reserveLevel;
+                network_->canServe(edge.to) ? 0u : reserveLevel;
             if (remaining < floorLevel) continue;
 
             const Dollars added = edge.distanceKm * config_.travelCostPerKm +
@@ -352,6 +355,7 @@ std::unique_ptr<Planner> makePlanner(const std::string& name,
                                      const Router& router,
                                      Dollars valueOfTimePerHour,
                                      FeasibilityConfig config) {
+    require(nonNegative(valueOfTimePerHour), "value of time must be zero or more");
     if (name == "optimal") {
         return std::make_unique<OptimalPlanner>(network, router, valueOfTimePerHour, config);
     }
