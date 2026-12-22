@@ -5,10 +5,13 @@ import { duration, type Wording } from './format.ts';
 import type { Replay } from './replay.ts';
 
 const RATES = [
+  { rate: 1 / 12, title: '5 min per second' },
   { rate: 0.25, title: '15 min per second' },
   { rate: 1, title: '1 hour per second' },
   { rate: 3, title: '3 hours per second' },
 ];
+/** The slowest speed that shows a run of this length within twenty seconds. */
+export const rateFor = (hours: number) => (RATES.find(({ rate }) => hours / rate <= 20) ?? RATES.at(-1)!).rate;
 const BUCKETS = 240;
 
 /** How many vehicles are waiting across the run: where to look for trouble. */
@@ -30,16 +33,17 @@ function QueueTimeline({ replay, words }: { replay: Replay; words: Wording }) {
   );
 }
 
-export function Playback({ clock, replay, words }: { clock: Clock; replay: Replay; words: Wording }) {
+export function Playback({ clock, replay, words, alone }: { clock: Clock; replay: Replay; words: Wording; alone: boolean }) {
   const { hour, end, playing, rate } = useClock(clock);
   return (
     <section className="playback" aria-label="Playback">
       <div className="scrubber">
-        <QueueTimeline replay={replay} words={words} />
+        {!alone && <QueueTimeline replay={replay} words={words} />}
         <input
           type="range"
           min={0}
           max={end}
+          disabled={end === 0}
           step={end / 1000 || 1}
           value={hour}
           onChange={(event) => clock.seek(Number(event.target.value))}
@@ -47,8 +51,8 @@ export function Playback({ clock, replay, words }: { clock: Clock; replay: Repla
           aria-valuetext={`${duration(hour)} of ${duration(end)}`}
         />
       </div>
-      <button type="button" className="primary" onClick={() => clock.toggle()}>
-        {playing ? 'Pause' : hour >= end ? 'Play again' : 'Play'}
+      <button type="button" className="primary" disabled={end === 0} onClick={() => clock.toggle()}>
+        {playing ? 'Pause' : end > 0 && hour >= end ? 'Play again' : 'Play'}
       </button>
       <output className="now">
         <strong>{duration(hour)}</strong> of {duration(end)}

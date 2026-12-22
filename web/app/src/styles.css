@@ -65,6 +65,10 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 button.link { min-height: 1.75rem; padding: 0; border: 0; background: none; text-align: left; color: var(--accent); font-weight: 500; }
 button.link:hover { text-decoration: underline; }
 
+.views { display: flex; gap: .5rem; margin-bottom: 1.1rem; }
+.views button { flex: 1; }
+.views button[aria-pressed='true'] { background: var(--chosen); border-color: var(--accent); font-weight: 600; }
+
 .setup label { display: grid; gap: .25rem; font-weight: 500; }
 .setup select, .setup input { font-weight: 400; width: 100%; }
 .setup > .hint { margin: .35rem 0 .9rem; }
@@ -92,6 +96,7 @@ table { width: 100%; border-collapse: collapse; font-size: .875rem; font-variant
 th, td { padding: .3rem .4rem; text-align: right; vertical-align: middle; border-bottom: 1px solid var(--line); font-weight: 400; }
 thead th { color: var(--ink-soft); vertical-align: bottom; }
 th:first-child { text-align: left; }
+.stops td { white-space: nowrap; }
 tr.chosen { background: var(--chosen); }
 .tag { display: block; color: var(--ink-soft); font-size: .8rem; }
 

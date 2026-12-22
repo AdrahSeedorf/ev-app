@@ -28,7 +28,7 @@ export const plannerTitle = (name: string) => PLANNERS[name]?.title ?? name;
  */
 export function wording(domain: 'ev' | 'truck') {
   return domain === 'truck'
-    ? { queues: false, serving: 'Resting', servers: 'bays', server: 'bay', station: 'Rest area', stations: 'Rest areas', level: 'legal hours left', unit: 'h' }
-    : { queues: true, serving: 'Charging', servers: 'chargers', server: 'charger', station: 'Station', stations: 'Stations', level: 'in the battery', unit: 'kWh' };
+    ? { vehicle: 'truck', battery: false, queues: false, serving: 'Resting', servers: 'bays', server: 'bay', station: 'Rest area', stations: 'Rest areas', level: 'legal hours left', unit: 'h' }
+    : { vehicle: 'car', battery: true, queues: true, serving: 'Charging', servers: 'chargers', server: 'charger', station: 'Station', stations: 'Stations', level: 'in the battery', unit: 'kWh' };
 }
 export type Wording = ReturnType<typeof wording>;

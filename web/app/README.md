@@ -1,6 +1,7 @@
 # The map app
 
 Pick a network and a planner, press play, and watch vehicles drive, queue and charge.
+Follow the whole fleet, or one car between two places you choose.
 Then build a station, or enlarge one, and see what it changes.
 Everything runs in the browser: there is no server, and no data leaves the device.
 
@@ -27,6 +28,7 @@ from any folder. `npm test` checks the replay against the engine on every datase
 | `MapView.tsx` | MapLibre for the map, deck.gl for everything that moves |
 | `BuildPanel.tsx`, `siting.ts` | building a station, and what it changed |
 | `useSiteRanking.ts` | tries every free place, in an engine of its own so it can be stopped |
+| `TripPanel.tsx`, `trip.ts` | one vehicle's trip: choosing it, its stops, and its marks on the map |
 | `Setup.tsx`, `Playback.tsx`, `Panels.tsx` | the controls and results |
 | `datasets.ts` | the networks on offer; add one here after adding it to `data/` |
 
@@ -38,6 +40,7 @@ through time costs nothing.
 - **Background map.** Tiles come from [OpenFreeMap](https://openfreemap.org), so that
   service sees which area is viewed. Without it the app draws on a plain background.
 - **Roads are straight lines** between places. The datasets hold distances, not shapes.
+- **One car travels alone.** It never meets a queue; the whole fleet does.
 - **One station at a time.** Building a second undoes the first, and only places in the
   dataset can be built on, not any point along a road. The cost of building is not counted.
 - **Finding the best places** ignores a station already built, and only tries places with none.

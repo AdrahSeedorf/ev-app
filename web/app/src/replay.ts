@@ -19,6 +19,8 @@ interface Span {
 }
 
 export interface MovingVehicle { demandId: number; position: LonLat; level: number; heading: number }
+/** `node` is where it is, or while driving, where it is going. */
+export interface VehicleState { activity: Activity | 'arrived'; node: number; level: number }
 export interface FailedVehicle { demandId: number; position: LonLat }
 export interface StationState { charging: number; waiting: number }
 
@@ -59,7 +61,7 @@ export class Replay {
   readonly end: number;
 
   readonly #positions: LonLat[];
-  readonly #vehicles: { id: number; released: number; over: number; failed: boolean; starts: number[]; spans: Span[] }[] = [];
+  readonly #vehicles: { id: number; released: number; over: number; failed: boolean; last: TripEvent; starts: number[]; spans: Span[] }[] = [];
   readonly #refusals: number[] = [];
   /** How many vehicles are waiting from each of these hours on. */
   readonly #waiting: { hours: number[]; counts: number[] } = { hours: [], counts: [] };
@@ -115,6 +117,7 @@ export class Replay {
         released: own[0]!.hour,
         over: last.hour,
         failed: last.type === 'failed',
+        last,
         starts: spans.map((span) => span.start),
         spans,
       });
@@ -160,6 +163,24 @@ export class Replay {
       }
     }
     return snapshot;
+  }
+
+  /** One vehicle, or null before it sets out. */
+  vehicle(id: number, hour: number): VehicleState | null {
+    const vehicle = this.#vehicles.find((one) => one.id === id);
+    if (!vehicle || hour < vehicle.released) return null;
+    const { last } = vehicle;
+    if (hour >= vehicle.over) {
+      return { activity: vehicle.failed ? 'failed' : 'arrived', node: last.node!, level: last.level };
+    }
+    const span = vehicle.spans[lastAtOrBefore(vehicle.starts, hour)];
+    if (!span) return null;
+    const done = (hour - span.start) / (span.end - span.start);
+    return {
+      activity: span.activity,
+      node: span.leg ? span.leg.path.at(-1)! : span.node,
+      level: span.level + (span.levelAfter - span.level) * done,
+    };
   }
 
   /** The most vehicles waiting at once in each of `buckets` equal stretches of the run. */

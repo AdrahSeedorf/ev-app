@@ -1,5 +1,5 @@
 import type { Layer, PickingInfo } from '@deck.gl/core';
-import { LineLayer, ScatterplotLayer, TextLayer } from '@deck.gl/layers';
+import { LineLayer, PathLayer, ScatterplotLayer, TextLayer } from '@deck.gl/layers';
 import { MapboxOverlay } from '@deck.gl/mapbox';
 import {
   AttributionControl, LngLatBounds, Map as MapLibre, NavigationControl, setWorkerUrl, type StyleSpecification,
@@ -44,10 +44,12 @@ interface Props {
   selected: number | null;
   built: Build | null;
   original: NetworkDocument;
+  /** Set when one vehicle is shown: its way, and what to call the places on it. */
+  trip: { path: number[]; labels: { node: number; text: string }[] } | null;
   onSelect: (node: number | null) => void;
 }
 
-export function MapView({ network, replay, clock, theme, words, credit, selected, built, original, onSelect }: Props) {
+export function MapView({ network, replay, clock, theme, words, credit, selected, built, original, trip, onSelect }: Props) {
   const holder = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<{ map: MapLibre; overlay: MapboxOverlay } | null>(null);
   const [noBasemap, setNoBasemap] = useState(false);
@@ -148,6 +150,16 @@ export function MapView({ network, replay, clock, theme, words, credit, selected
           getColor: [...theme.road, 90],
           getWidth: 1.5,
         }),
+        new PathLayer<number[]>({
+          id: 'way',
+          data: trip && trip.path.length > 1 ? [trip.path] : [],
+          getPath: (path) => path.map((node) => replay.position(node)),
+          getColor: [...theme.driving, 150],
+          getWidth: 5,
+          widthUnits: 'pixels',
+          capRounded: true,
+          jointRounded: true,
+        }),
         new ScatterplotLayer<NetworkNode>({
           id: 'free',
           data: free,
@@ -190,6 +202,23 @@ export function MapView({ network, replay, clock, theme, words, credit, selected
           getBorderColor: theme.waiting,
           getBorderWidth: 1.5,
         }),
+        // Where a queue's number would be: a vehicle alone never meets one.
+        new TextLayer<{ node: number; text: string }>({
+          id: 'trip-labels',
+          data: trip?.labels ?? [],
+          getPosition: ({ node }) => replay.position(node),
+          getText: ({ text }) => text,
+          getSize: 13,
+          fontWeight: 700,
+          fontFamily: 'system-ui, sans-serif',
+          getColor: theme.ink,
+          getPixelOffset: ({ node }) => [0, -radius(network.nodes[node]!.station?.servers ?? 0) - 14],
+          background: true,
+          getBackgroundColor: theme.surface,
+          backgroundPadding: [5, 2],
+          getBorderColor: theme.driving,
+          getBorderWidth: 1.5,
+        }),
         // Below the station, where a queue's number cannot cover it.
         new TextLayer<Build>({
           id: 'built',
@@ -209,7 +238,7 @@ export function MapView({ network, replay, clock, theme, words, credit, selected
           id: 'driving',
           data: now.driving,
           getPosition: (vehicle) => vehicle.position,
-          getRadius: 4,
+          getRadius: trip ? 7 : 4,
           radiusUnits: 'pixels',
           getFillColor: theme.driving,
           stroked: true,
@@ -237,7 +266,7 @@ export function MapView({ network, replay, clock, theme, words, credit, selected
     };
     draw();
     return clock.onFrame(draw);
-  }, [view, network, replay, clock, theme, words, selected, built, original]);
+  }, [view, network, replay, clock, theme, words, selected, built, original, trip]);
 
   useEffect(() => {
     if (!view) return;
@@ -251,9 +280,9 @@ export function MapView({ network, replay, clock, theme, words, credit, selected
       if (layer?.id === 'free') return `${(object as NetworkNode).name}\nNo ${words.station.toLowerCase()} yet`;
       if (layer?.id === 'driving') {
         const { demandId, level, heading } = object as MovingVehicle;
-        return `Vehicle ${demandId}, heading for ${network.nodes[heading]!.name}\n${level.toFixed(1)} ${words.unit} ${words.level}`;
+        return `${trip ? `The ${words.vehicle}` : `Vehicle ${demandId}`}, heading for ${network.nodes[heading]!.name}\n${level.toFixed(1)} ${words.unit} ${words.level}`;
       }
-      return `Vehicle ${(object as FailedVehicle).demandId} could not go on`;
+      return `${trip ? `The ${words.vehicle}` : `Vehicle ${(object as FailedVehicle).demandId}`} could not go on`;
     };
     view.overlay.setProps({
       pickingRadius: 6,
@@ -268,7 +297,7 @@ export function MapView({ network, replay, clock, theme, words, credit, selected
         else onSelect(place.layer?.id === 'free' ? (place.object as NetworkNode).id : (place.object as Place).node.id);
       },
     });
-  }, [view, network, words, onSelect]);
+  }, [view, network, words, trip, onSelect]);
 
   return (
     <div className="map">

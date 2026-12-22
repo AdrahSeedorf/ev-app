@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 
 import { DATASETS } from './datasets.ts';
 import { PLANNERS } from './format.ts';
+import { NO_TRIP } from './trip.ts';
 import type { Assumptions, Question } from './useSimulation.ts';
 
 export const DEFAULTS: Assumptions = { valueOfTimePerHour: 20, speedKmh: 80, stopOverheadHours: 0.1 };
@@ -51,7 +52,7 @@ export function Setup({ question, onChange }: { question: Question; onChange: (q
     <section className="setup">
       <label>
         Network
-        <select value={question.dataset} onChange={(event) => onChange({ ...question, dataset: event.target.value, build: null })}>
+        <select value={question.dataset} onChange={(event) => onChange({ ...question, dataset: event.target.value, build: null, trip: NO_TRIP })}>
           {DATASETS.map(({ id, title }) => <option key={id} value={id}>{title}</option>)}
         </select>
       </label>

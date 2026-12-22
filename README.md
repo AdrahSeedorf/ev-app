@@ -745,7 +745,8 @@ vehicles occupy a charger for a duration and then release it.
 ## The map app
 
 [`web/app`](web/app/README.md) plays a simulated day back on a map: vehicles drive, queue
-and charge, and switching planner shows the same moment under another one. Build a station, or add
+and charge, and switching planner shows the same moment under another one. Or choose a start and a
+destination and follow a single car through its stops. Build a station, or add
 chargers to one, to see what it does to waits and costs. The engine runs
 in the browser, so it needs no server.
 
