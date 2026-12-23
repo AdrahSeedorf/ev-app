@@ -20,13 +20,12 @@ std::string domainName(std::istream& in) {
     return "ev";
 }
 
-/// `config` must be valid before the domain is built: a domain whose resource is
-/// time takes the simulator's speed.
 Scenario assemble(std::string name, Network network, std::vector<Demand> demands, const std::string& domain,
                   const SimulatorConfig& config) {
-    config.validate();
-    network.setDomain(makeDomain(domain, config.speedKmh));
-    return Scenario{std::move(name), std::move(network), std::move(demands), config};
+    network.setDomain(makeDomain(domain, SimulatorConfig{}.speedKmh));
+    Scenario scenario{std::move(name), std::move(network), std::move(demands), {}};
+    reconfigure(scenario, config);
+    return scenario;
 }
 
 std::vector<StationLoad> stationLoads(const Network& network, const StationRuntime& runtime, Hours horizon) {
@@ -47,6 +46,14 @@ std::vector<StationLoad> stationLoads(const Network& network, const StationRunti
         loads.push_back(load);
     }
     return loads;
+}
+
+void requireUsable(const Station& station, const Domain& domain) {
+    require(station.servers > 0, "a new station needs at least one charger");
+    require(nonNegative(station.pricePerUnit), "a new station's price must be zero or more");
+    // Only the domain knows whether power matters: a rest area needs none.
+    require(nonNegative(station.ratePerHour) && (station.ratePerHour > 0.0 || domain.name() == "truck"),
+            "a new station's power must be above zero");
 }
 
 /// The only place outside Siting that puts an event-driven run together.
@@ -83,6 +90,36 @@ std::string parseDomainName(const std::string& manifest) {
 std::string readDomainName(const std::string& networkDir) {
     std::ifstream in(networkDir + "/domain.txt");
     return domainName(in);
+}
+
+DomainDefaults defaultsFor(const std::string& domain) {
+    makeDomain(domain, SimulatorConfig{}.speedKmh);  // reject an unknown name
+    const bool truck = domain == "truck";
+    DomainDefaults out;
+    out.vehicle.id = 1;
+    out.vehicle.capacity = truck ? HeavyVehicleStandardHours::kMaxWorkHours : 60.0;
+    out.vehicle.level = truck ? out.vehicle.capacity : out.vehicle.capacity * 0.2;
+    // State-maintained rest areas do not charge. An EV price left in place here
+    // would bill each hypothetical rest area's users ~$5 a stop, and tilt the
+    // siting comparison against every candidate by exactly that.
+    out.station = Station{truck ? 0.0 : 0.45, 4, 150.0};
+    if (truck) {
+        out.config.reserveFraction = 0.0;
+        out.vehicle.consumption = 1.0;
+    }
+    return out;
+}
+
+void reconfigure(Scenario& scenario, const SimulatorConfig& config) {
+    config.validate();
+    scenario.network.setDomain(makeDomain(scenario.network.domain().name(), config.speedKmh));
+    scenario.config = config;
+}
+
+void buildStation(Scenario& scenario, NodeId node, const Station& station) {
+    require(scenario.network.contains(node), "the place to build is not a node in this network");
+    requireUsable(station, scenario.network.domain());
+    scenario.network.setStation(node, station);
 }
 
 Scenario loadScenario(const std::string& networkDir, const std::string& demandsPath,
@@ -132,6 +169,9 @@ Comparison comparePlanners(const Scenario& scenario, const std::vector<std::stri
 }
 
 RoutePlan planRoute(const Scenario& scenario, const Demand& demand, const std::string& planner) {
+    require(scenario.network.contains(demand.origin) && scenario.network.contains(demand.destination),
+            "origin or destination is not a node in this network");
+    demand.validate();
     const Router router(scenario.network);
     RoutePlan plan;
     plan.planner = planner;
@@ -151,6 +191,7 @@ RoutePlan planRoute(const Scenario& scenario, const Demand& demand, const std::s
 
 SitingStudy rankSites(const Scenario& scenario, const std::string& planner, const Station& prototype,
                       std::size_t topN) {
+    requireUsable(prototype, scenario.network.domain());
     const Siting siting(scenario.network, scenario.config);
     SitingStudy study;
     study.planner = planner;

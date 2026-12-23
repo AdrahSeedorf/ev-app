@@ -1,0 +1,136 @@
+/* Colours by role; theme.ts holds the same ones for the map. */
+:root {
+  color-scheme: light;
+  --surface: #ffffff;
+  --page: #f5f5f4;
+  --ink: #191919;
+  --ink-soft: #5f5f5f;
+  --line: #e0e0de;
+  --accent: #1b64be;
+  --on-accent: #ffffff;
+  --chosen: #e8f1fc;
+  --driving: #257de0;
+  --waiting: #f47230;
+  --serving: #00b894;
+  --failed: #dc3c3d;
+  font: 15px/1.45 system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--page);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --surface: #191919;
+    --page: #101010;
+    --ink: #efefef;
+    --ink-soft: #a6a6a6;
+    --line: #333333;
+    --accent: #84b9f3;
+    --on-accent: #101010;
+    --chosen: #1d2b3d;
+    --driving: #338ced;
+    --waiting: #e76624;
+    --serving: #00a888;
+  }
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+h1 { font-size: 1.25rem; margin: 0 0 1rem; }
+h2 { font-size: 1rem; margin: 0 0 .5rem; }
+p { margin: 0; }
+button, select, input { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.app { display: grid; grid-template-columns: minmax(0, 1fr) 27rem; height: 100dvh; }
+main { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-width: 0; }
+aside { overflow-y: auto; padding: 1.25rem; background: var(--surface); border-left: 1px solid var(--line); }
+aside section { padding-bottom: 1.25rem; margin-bottom: 1.25rem; border-bottom: 1px solid var(--line); }
+.results.stale { opacity: .55; }
+.results section:last-child { border: 0; margin: 0; }
+.empty { place-self: center; color: var(--ink-soft); }
+.error { padding: .75rem; margin-bottom: 1rem; border: 1px solid var(--failed); border-radius: 6px; }
+.hint { color: var(--ink-soft); font-size: .875rem; }
+
+button, select, input[type='number'] {
+  min-height: 2.25rem;
+  padding: .3rem .7rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+button { cursor: pointer; }
+button:hover { border-color: var(--ink-soft); }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; min-width: 6.5rem; }
+button.link { min-height: 1.75rem; padding: 0; border: 0; background: none; text-align: left; color: var(--accent); font-weight: 500; }
+button.link:hover { text-decoration: underline; }
+
+.views { display: flex; gap: .5rem; margin-bottom: 1.1rem; }
+.views button { flex: 1; }
+.views button[aria-pressed='true'] { background: var(--chosen); border-color: var(--accent); font-weight: 600; }
+
+.setup label { display: grid; gap: .25rem; font-weight: 500; }
+.setup select, .setup input { font-weight: 400; width: 100%; }
+.setup > .hint { margin: .35rem 0 .9rem; }
+.setup form { display: grid; gap: .75rem; }
+.setup details form { padding-top: .75rem; }
+.setup summary { cursor: pointer; font-weight: 500; }
+.row { display: flex; gap: .5rem; }
+.row label { flex: 1; min-width: 0; }
+.after { margin-top: .75rem; }
+h3 { font-size: .9375rem; margin: 0 0 .35rem; }
+button:disabled { opacity: .5; cursor: default; }
+.buttons { display: flex; flex-wrap: wrap; gap: .5rem; }
+
+.counts { margin: 0 0 .6rem; }
+.counts div { display: flex; justify-content: space-between; padding: .15rem 0; }
+.counts dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 600; }
+.dot { display: inline-block; width: .75rem; height: .75rem; margin-right: .5rem; border-radius: 50%; }
+.dot.driving { background: var(--driving); }
+.dot.serving { background: var(--serving); }
+.dot.waiting { background: var(--waiting); }
+.dot.failed { border: 3px solid var(--failed); }
+
+.scroll { overflow-x: auto; margin-bottom: .6rem; }
+table { width: 100%; border-collapse: collapse; font-size: .875rem; font-variant-numeric: tabular-nums; }
+th, td { padding: .3rem .4rem; text-align: right; vertical-align: middle; border-bottom: 1px solid var(--line); font-weight: 400; }
+thead th { color: var(--ink-soft); vertical-align: bottom; }
+th:first-child { text-align: left; }
+.stops td { white-space: nowrap; }
+tr.chosen { background: var(--chosen); }
+.tag { display: block; color: var(--ink-soft); font-size: .8rem; }
+
+.map { position: relative; min-height: 0; }
+/* Not `inset: 0`: MapLibre makes this element relative, and it would collapse. */
+.map-canvas { width: 100%; height: 100%; }
+.map-note { position: absolute; left: .75rem; top: .75rem; z-index: 2; padding: .4rem .7rem; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; font-size: .875rem; }
+.tooltip { white-space: pre-line; padding: .4rem .6rem !important; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; font-size: .875rem; }
+
+/* MapLibre's own controls come in white only. */
+.maplibregl-ctrl-group, .maplibregl-ctrl.maplibregl-ctrl-attrib, .maplibregl-ctrl-attrib.maplibregl-compact { background: var(--surface); color: var(--ink); }
+.maplibregl-ctrl-attrib a { color: var(--accent) !important; }
+@media (prefers-color-scheme: dark) {
+  .maplibregl-ctrl-icon, .maplibregl-ctrl-attrib-button { filter: invert(1); }
+}
+
+.playback { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; padding: .75rem 1.25rem; background: var(--surface); border-top: 1px solid var(--line); }
+.scrubber { flex: 1 0 100%; min-width: 0; }
+.scrubber input { display: block; width: 100%; margin: 0; accent-color: var(--accent); }
+/* The slider's handle stops half its width short of each end; line the chart up with it. */
+.timeline { margin: 0 8px; }
+.timeline figcaption { font-size: .8rem; color: var(--ink-soft); }
+.timeline svg { display: block; width: 100%; height: 1.75rem; }
+.timeline path { fill: var(--waiting); }
+.now { flex: 1; min-width: 6.5rem; font-variant-numeric: tabular-nums; color: var(--ink-soft); }
+.now strong { display: block; color: var(--ink); }
+.rate { display: grid; font-size: .8rem; color: var(--ink-soft); }
+.rate select { color: var(--ink); }
+
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+@media (max-width: 60rem) {
+  .app { grid-template-columns: minmax(0, 1fr); height: auto; }
+  main { height: 72dvh; }
+  aside { border-left: 0; border-top: 1px solid var(--line); overflow: visible; }
+  .playback { padding: .75rem 1rem; }
+}

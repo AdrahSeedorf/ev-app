@@ -25,6 +25,42 @@ jobs:
       - name: Test
         run: ctest --test-dir build --output-on-failure
 
+  # The same engine compiled for the browser has to give the same answers.
+  browser:
+    name: browser engine and app
+    runs-on: ubuntu-latest
+    env:
+      EMSDK_VERSION: 7.0.5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Emscripten
+        run: |
+          git clone --depth 1 --branch "$EMSDK_VERSION" https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          "$RUNNER_TEMP/emsdk/emsdk" install "$EMSDK_VERSION"
+          "$RUNNER_TEMP/emsdk/emsdk" activate "$EMSDK_VERSION"
+      - name: Build the command line
+        run: |
+          cmake -S . -B build/release -DEVNET_BUILD_TESTS=OFF
+          cmake --build build/release --parallel
+      - name: Build the browser engine
+        run: |
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          emcmake cmake --preset web
+          cmake --build --preset web --parallel
+      - name: Compare them on every dataset
+        run: node web/engine/check.mjs
+      - name: Install the app's packages
+        working-directory: web/app
+        run: npm ci
+      - name: Test and build the app
+        working-directory: web/app
+        run: |
+          npm test
+          npm run build
+
   build-and-test:
     name: ${{ matrix.os }} / ${{ matrix.build_type }}
     runs-on: ${{ matrix.os }}

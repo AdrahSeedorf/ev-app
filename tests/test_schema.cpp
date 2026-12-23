@@ -54,7 +54,7 @@ TEST_CASE("a network may name its station columns neutrally", "[schema]") {
                       "id,name,has_station,price_per_kwh,chargers,power_kw\n0,A,1,0.45,3,50\n1,B,0,0,0,0\n");
     const TempFile neutral("neutral_nodes.csv",
                            "id,name,has_station,price_per_unit,servers,rate_per_hour\n0,A,1,0.45,3,50\n1,B,0,0,0,0\n");
-    const TempFile edges("edges.csv", kEdges);
+    const TempFile edges("neutral_edges.csv", kEdges);
 
     const Network a = Network::load(ev.path(), edges.path());
     const Network b = Network::load(neutral.path(), edges.path());

@@ -37,12 +37,20 @@
       "displayName": "Release (warnings as errors)",
       "description": "What CI builds: warnings are fatal. Run this before pushing.",
       "cacheVariables": { "EVNET_WERROR": "ON" }
+    },
+    {
+      "name": "web",
+      "displayName": "Browser (WebAssembly)",
+      "description": "The engine for web/. Needs Emscripten: run `emcmake cmake --preset web`.",
+      "binaryDir": "${sourceDir}/build/web",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "EVNET_WERROR": "ON" }
     }
   ],
   "buildPresets": [
     { "name": "debug", "configurePreset": "debug", "displayName": "Debug" },
     { "name": "release", "configurePreset": "release", "displayName": "Release" },
-    { "name": "release-werror", "configurePreset": "release-werror", "displayName": "Release (warnings as errors)" }
+    { "name": "release-werror", "configurePreset": "release-werror", "displayName": "Release (warnings as errors)" },
+    { "name": "web", "configurePreset": "web", "displayName": "Browser (WebAssembly)" }
   ],
   "testPresets": [
     {

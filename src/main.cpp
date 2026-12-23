@@ -227,17 +227,15 @@ bool isTruck(const Options& options) { return options.domain == "truck"; }
 /// Fill in whatever the user left to default, now that the domain is known.
 void resolveDomainDefaults(Options& options) {
     options.domain = readDomainName(options.networkDir);
-    makeDomain(options.domain, options.speedKmh);  // reject an unknown name up front
-    if (options.reserve < 0.0) options.reserve = isTruck(options) ? 0.0 : SimulatorConfig{}.reserveFraction;
+    const DomainDefaults defaults = defaultsFor(options.domain);
+    if (options.reserve < 0.0) options.reserve = defaults.config.reserveFraction;
     if (options.reserve >= 1.0) fail("--reserve must be a fraction below 1");
-    if (options.battery < 0.0) options.battery = isTruck(options) ? HeavyVehicleStandardHours::kMaxWorkHours : 60.0;
-    if (options.soc < 0.0) options.soc = isTruck(options) ? options.battery : options.battery * 0.2;
+    if (options.battery < 0.0) options.battery = defaults.vehicle.capacity;
+    // A chosen battery starts as full, in proportion, as the default one does.
+    if (options.soc < 0.0) options.soc = options.battery * (defaults.vehicle.level / defaults.vehicle.capacity);
     if (!(options.battery > 0.0)) fail("--battery must be above zero");
     if (!isTruck(options) && !(options.newStationPower > 0.0)) fail("--site-power must be above zero");
-    // State-maintained rest areas do not charge. An EV price left in place here
-    // would bill each hypothetical rest area's users ~$5 a stop, and tilt the
-    // siting comparison against every candidate by exactly that.
-    if (options.newStationPrice < 0.0) options.newStationPrice = isTruck(options) ? 0.0 : 0.45;
+    if (options.newStationPrice < 0.0) options.newStationPrice = defaults.station.pricePerUnit;
 }
 
 Network loadNetwork(const Options& options) {
@@ -397,7 +395,7 @@ Demand routeDemand(const Options& options, NodeId from, NodeId to) {
     demand.destination = to;
     demand.capacity = options.battery;
     demand.level = options.soc;
-    if (isTruck(options)) demand.consumption = 1.0;
+    demand.consumption = defaultsFor(options.domain).vehicle.consumption;
     if (demand.level > demand.capacity) fail("--soc cannot exceed --battery");
     return demand;
 }

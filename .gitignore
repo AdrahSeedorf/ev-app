@@ -48,3 +48,10 @@ out/
 # The committed maps are the SVGs, which GitHub renders inline in the README.
 # The interactive HTML is regenerable and large, so it stays out.
 docs/*.html
+
+# The compiled browser engine: built from src/ by the `web` preset.
+web/engine/dist/
+
+# The map app: installed packages and its built output.
+node_modules/
+web/app/dist/

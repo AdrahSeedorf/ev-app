@@ -512,7 +512,7 @@ network access; later builds do not.
 ```bash
 cmake --preset debug          # or: release
 cmake --build --preset debug --parallel
-ctest --preset debug          # 135 tests
+ctest --preset debug          # 141 tests
 ./build/debug/evnet compare --network data/hume --demands data/hume/demands.csv
 ```
 
@@ -700,8 +700,9 @@ candidate placement — adding a charger does not move any roads.
 
 **One way in.** [`scenario.hpp`](include/evnet/scenario.hpp) holds the whole public
 interface: a `Scenario` is everything a run depends on, and five functions answer it with
-plain values. The CLI is one caller; a browser build would be another, and can load a
-dataset from memory rather than from files. Each command used to wire up its own router,
+plain values. The CLI is one caller. The [browser build](web/engine/README.md) is another:
+the same code as WebAssembly, loading datasets from memory rather than from files, and
+checked in CI to give identical answers. Each command used to wire up its own router,
 planner and simulator, which is how two of them came to disagree about stop overhead.
 
 **One event type in the simulator.** A vehicle wanting to charge takes the charger
@@ -741,6 +742,14 @@ the clock measures 0.12h. This faithfully reproduces the corridor project's
 semantics, which is what makes the policy comparison against it meaningful, but
 it is the first thing stage 2 replaces, with a discrete-event clock where
 vehicles occupy a charger for a duration and then release it.
+## The map app
+
+[`web/app`](web/app/README.md) plays a simulated day back on a map: vehicles drive, queue
+and charge, and switching planner shows the same moment under another one. Or choose a start and a
+destination and follow a single car through its stops. Build a station, or add
+chargers to one, to see what it does to waits and costs. The engine runs
+in the browser, so it needs no server.
+
 ## Roadmap
 
 - [x] **Stage 1 — merge.** One graph model, one demand type, one objective, four

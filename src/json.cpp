@@ -78,19 +78,25 @@ private:
     bool afterKey_ = false;
 };
 
+void config(Writer& w, const SimulatorConfig& c) {
+    w.open('{')
+        .field("travelCostPerKm", c.travelCostPerKm)
+        .field("valueOfTimePerHour", c.valueOfTimePerHour)
+        .field("reserveFraction", c.reserveFraction)
+        .field("speedKmh", c.speedKmh)
+        .field("stopOverheadHours", c.stopOverheadHours)
+        .field("maxStepsPerVehicle", c.maxStepsPerVehicle)
+        .close('}');
+}
+
 /// The part every document shares: what was asked, and under which assumptions.
 void begin(Writer& w, const char* kind, const Scenario& s) {
     w.open('{').field("schemaVersion", kSchemaVersion).field("kind", kind);
     w.key("scenario").open('{').field("name", s.name).field("domain", s.network.domain().name());
     w.field("vehicles", s.demands.size());
-    w.key("config").open('{');
-    w.field("travelCostPerKm", s.config.travelCostPerKm)
-        .field("valueOfTimePerHour", s.config.valueOfTimePerHour)
-        .field("reserveFraction", s.config.reserveFraction)
-        .field("speedKmh", s.config.speedKmh)
-        .field("stopOverheadHours", s.config.stopOverheadHours)
-        .field("maxStepsPerVehicle", s.config.maxStepsPerVehicle);
-    w.close('}').close('}');
+    w.key("config");
+    config(w, s.config);
+    w.close('}');
 }
 
 std::string end(Writer& w) {
@@ -231,6 +237,21 @@ std::string number(double value) {
         if (std::strtod(text, nullptr) == value) break;
     }
     return text;
+}
+
+std::string write(const DomainDefaults& defaults) {
+    Writer w;
+    w.open('{').key("config");
+    config(w, defaults.config);
+    w.key("vehicle")
+        .open('{')
+        .field("capacity", defaults.vehicle.capacity)
+        .field("level", defaults.vehicle.level)
+        .field("consumption", defaults.vehicle.consumption)
+        .close('}');
+    w.key("station");
+    station(w, defaults.station);
+    return end(w);
 }
 
 std::string describe(const Scenario& scenario) {
